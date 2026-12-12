@@ -15,10 +15,11 @@
   "duplicate": 0,
   "duplicate_ids": 0,
   "false_alerts": 0,
-  "detection_p95_ms": 23.68,
-  "detection_max_ms": 101.52,
-  "batch_ack_p95_ms_after_offer": 15.01,
+  "detection_p95_ms": 24.38,
+  "detection_max_ms": 104.29,
+  "batch_ack_p95_ms_after_offer": 17.08,
   "max_buffered_batches": 1,
-  "generator_max_lateness_ms": 6.73,
-  "drain_ms": 16.07
+  "generator_max_lateness_ms": 9.85,
+  "drain_ms": 12.69,
+  "captured_hot_symbol_events": 64
 }

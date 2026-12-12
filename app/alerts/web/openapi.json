@@ -2,6 +2,15 @@
   "openapi": "3.1.0",
   "info": {"title": "Market Alerts", "version": "1.0.0"},
   "paths": {
+    "/demo/inspection": {
+      "get": {"operationId":"inspectPracticeCrossing","summary":"Inspect a deterministic seven-tick RSI replay and one candle correction","parameters":[{"$ref":"#/components/parameters/TracePath"},{"$ref":"#/components/parameters/TraceThreshold"}],"responses":{"200":{"$ref":"#/components/responses/Inspection"},"400":{"$ref":"#/components/responses/Invalid"}}}
+    },
+    "/users/{user_id}/inspection": {
+      "parameters":[{"$ref":"#/components/parameters/User"}],
+      "post":{"operationId":"startInspection","summary":"Replace this user's capture with the next 64 committed events for one streaming rule and symbol","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["rule_id","symbol"],"properties":{"rule_id":{"type":"string"},"symbol":{"type":"string"}}}}}},"responses":{"204":{"description":"Capture started for 15 minutes"},"400":{"$ref":"#/components/responses/Invalid"},"404":{"description":"Unknown rule in this namespace"},"503":{"description":"All capture slots are in use"}}},
+      "get":{"operationId":"readInspection","parameters":[{"$ref":"#/components/parameters/TracePath"},{"$ref":"#/components/parameters/TraceThreshold"}],"responses":{"200":{"$ref":"#/components/responses/Inspection"},"400":{"$ref":"#/components/responses/Invalid"},"404":{"description":"No current capture"}}},
+      "delete":{"operationId":"endInspection","responses":{"204":{"description":"Capture removed"}}}
+    },
     "/demo/crossing": {
       "get": {
         "operationId": "replaySampleCrossing",
@@ -47,10 +56,12 @@
   },
   "components": {
     "parameters": {
+      "TracePath":{"name":"path","in":"query","schema":{"type":"string"},"description":"Numeric-threshold clause path returned by the inspector. Supply together with threshold."},
+      "TraceThreshold":{"name":"threshold","in":"query","schema":{"type":"number"},"description":"Finite alternative numeric right operand. Preview uses the captured initial alert state."},
       "User": {"name": "user_id", "in": "path", "required": true, "schema": {"type": "string"}},
       "Rule": {"name": "rule_id", "in": "path", "required": true, "schema": {"type": "string"}}
     },
-    "responses": {"Invalid": {"description": "Request rejected with a reason", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}}}}}},
+    "responses": {"Inspection":{"description":"Ordered decision-time evidence. Each event carries a UTC timestamp, result, and either observed clause values and optional alert ID, or candle revisions.","content":{"application/json":{"schema":{"type":"object","required":["rule","symbol","events","limit","expires"],"properties":{"rule":{"$ref":"#/components/schemas/Rule"},"symbol":{"type":"string"},"limit":{"type":"integer"},"expires":{"type":"string","format":"date-time"},"events":{"type":"array","items":{"type":"object","required":["at","result"],"properties":{"at":{"type":"string","format":"date-time"},"result":{"enum":["fired","blocked","already active","correction"]},"alternative":{"type":"string"},"price":{"type":"number"},"alert_id":{"type":"string"},"clauses":{"type":"array","items":{"type":"object"}},"revisions":{"type":"array","items":{"type":"object"}}}}}}}}}},"Invalid": {"description": "Request rejected with a reason", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}}}}}},
     "schemas": {
       "Rule": {"type": "object", "required": ["name", "symbols", "condition"], "properties": {
         "rule_id": {"type": "string", "readOnly": true}, "name": {"type": "string"}, "symbols": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "condition": {"$ref": "#/components/schemas/Condition"}

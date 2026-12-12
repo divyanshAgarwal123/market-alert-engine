@@ -1,0 +1,77 @@
+"""Exercise the inspector in a fresh browser namespace. Requires Playwright and Chromium."""
+import argparse
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+parser=argparse.ArgumentParser()
+parser.add_argument("--url",default="http://127.0.0.1:8080")
+parser.add_argument("--screenshots",type=Path)
+args=parser.parse_args()
+base=args.url.rstrip("/")
+out=args.screenshots
+if out: out.mkdir(exist_ok=True,parents=True)
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),headless=True)
+ for width in [1440,390]:
+  ctx=b.new_context(viewport={"width":width,"height":900},reduced_motion="reduce")
+  p=ctx.new_page()
+  errors=[]
+  p.on('pageerror',lambda e:errors.append(str(e)))
+  try:
+   p.goto(base)
+   d=p.locator('#inspect-detail')
+   expect(d).to_contain_text('Crossing blocked')
+   expect(d).to_contain_text('66.667')
+   expect(d).to_contain_text('99 → 101')
+   p.get_by_role("button",name="Compare",exact=True).click()
+   expect(p.locator('#inspect-comparison')).to_contain_text("1 original → 2 proposed")
+   p.get_by_role("button",name="Added at event 4").click()
+   expect(p.locator('#inspect-event')).to_have_value("3")
+   p.get_by_role("button",name="Create rule from comparison").click()
+   expect(p.locator('#editor')).to_be_visible()
+   assert '"value": 70' in p.locator('#condition').input_value()
+   p.keyboard.press('Escape')
+   p.locator('#inspect-event').select_option("7")
+   expect(d).to_contain_text("99 → 96")
+   expect(d).to_contain_text("revised close")
+   p.locator('#inspect-event').select_option("0")
+   expect(d).to_contain_text("waiting")
+   p.locator('#inspect-event').select_option("3")
+   p.locator('#inspect-title').scroll_into_view_if_needed()
+   p.evaluate("scrollTo(0,0)")
+   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+   if out: p.screenshot(path=str(out/f'inspector-{width}.png'),full_page=True)
+   p.locator('#inspect-practice').click()
+   expect(p.locator('#inspect-source')).to_have_text("Practice capture",timeout=20000)
+   expect(p.locator('#alert-count')).to_have_text("1")
+   expect(p.locator('#inspect-event option')).to_have_count(7)
+   expect(p.locator('#inspect-detail')).to_contain_text('Inbox receipt')
+   p.locator('#inbox button').first.click()
+   expect(p.locator('#receipt-body')).to_contain_text("101")
+   p.locator('#close-receipt').click()
+   p.reload()
+   expect(p.locator('#inspect-source')).to_have_text("Practice capture")
+   p.locator('#inspect-example').click()
+   expect(p.locator('#inspect-source')).to_have_text("Practice replay")
+   p.locator('#inspect-resume').click()
+   expect(p.locator('#inspect-source')).to_have_text("Practice capture")
+   p.locator('#inspect-stop').click()
+   expect(p.locator('#inspect-source')).to_have_text("Practice replay")
+   p.locator('#rules').get_by_role('button',name='Inspect',exact=True).click()
+   p.locator('#inspect-choose-form button').click()
+   expect(p.locator('#inspect-detail')).to_contain_text("Waiting for a tick")
+   p.locator('#inspect-stop').click()
+   expect(p.locator('#inspect-source')).to_have_text("Practice replay")
+   p.locator('#show-market').click()
+   expect(p.locator('#market')).to_be_visible()
+   p.locator('#show-replay').click()
+   expect(p.locator('#sample')).to_be_visible()
+   assert not errors,errors
+   print(width,'PASS selected graph events, warmup, blocked RSI, two-version replay, saved-rule draft, isolated correction, real inbox, selected capture, reload, stop and navigation',flush=True)
+  finally:
+   user=p.evaluate('localStorage.getItem("market-alerts-trader")')
+   if user:
+    for rule in p.request.get(base+'/users/'+user+'/rules').json()['rules']:
+     p.request.delete(base+'/users/'+user+'/rules/'+rule['rule_id'])
+   ctx.close()
+ b.close()

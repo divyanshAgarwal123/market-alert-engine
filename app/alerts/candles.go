@@ -266,7 +266,8 @@ func (e *Engine) Warmup(symbol, interval string, candles []Candle) error {
 
 // Corrections update retained closes and derived studies without changing the
 // latest quote or producing retroactive alerts. Empty intervals remain empty.
-func (s *State) correctCandle(tick Tick) {
+func (s *State) correctCandle(tick Tick) []candleEdit {
+	var edits []candleEdit
 	for interval, frame := range s.Frames {
 		duration := frameDuration(interval)
 		bucket := tick.SourceTime.Truncate(duration)
@@ -278,6 +279,7 @@ func (s *State) correctCandle(tick Tick) {
 				last = candle.Time.Add(duration - time.Minute)
 			}
 			if candle.Time.Equal(bucket) && last.Truncate(time.Minute).Equal(tick.SourceTime.Truncate(time.Minute)) {
+				edits = append(edits, candleEdit{interval, bucket, candle.Close, *tick.Price})
 				candle.Close = *tick.Price
 				changed = true
 				break
@@ -291,4 +293,5 @@ func (s *State) correctCandle(tick Tick) {
 			}
 		}
 	}
+	return edits
 }

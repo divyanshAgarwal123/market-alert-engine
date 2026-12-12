@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111936"><title>Relay | Alert workspace</title>
-  <link rel="stylesheet" href="/styles.css"><script type="module" src="/app.js"></script>
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/inspector.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to workspace</a>
@@ -23,12 +23,36 @@
       <div><span>Engine ticks <small>/ since restart</small></span><strong id="feed-count">—</strong></div>
     </div>
     <div class="workspace-tools">
-      <div class="view-switch" role="group" aria-label="Chart view"><button id="show-market" aria-pressed="true">Live prices</button><button id="show-replay" aria-pressed="false">Crossing replay</button></div>
-      <label class="search-box"><span class="sr-only">Search rules and alerts</span><input id="workspace-search" type="search" placeholder="Search a symbol or rule"></label>
+      <div class="view-switch" role="group" aria-label="Chart view"><button id="show-inspect" aria-pressed="false">Rule inspector</button><button id="show-market" aria-pressed="true">Live prices</button><button id="show-replay" aria-pressed="false">Crossing replay</button></div>
+      <label class="search-box"><span class="sr-only">Search rules and alerts</span><input id="workspace-search" type="search" placeholder="Search rules & alerts"></label>
       <label class="filter-box"><span class="sr-only">Filter feed</span><select id="feed-filter"><option value="all">All activity</option><option value="market">Market only</option><option value="practice">Practice only</option></select></label>
     </div>
     <div class="layout">
       <div class="chart-column">
+      <section id="inspect" class="inspect" aria-labelledby="inspect-title" hidden>
+  <div class="inspect-top">
+    <div class="inspect-context"><span class="inspect-tag" id="inspect-source">Practice replay</span><span id="inspect-instrument"></span></div>
+    <h2 id="inspect-title">Rule inspector</h2>
+    <p id="inspect-expression">Loading decisions…</p>
+    <canvas id="inspect-chart" aria-label="Price by observed event. Use the event selector below for exact values and decisions." role="img"></canvas>
+    <div class="inspect-key"><span>Price</span><span id="inspect-line-label" hidden>Crossing threshold</span><strong id="inspect-totals"></strong></div>
+  </div>
+  <div class="event-navigation">
+    <label for="inspect-event">Inspect event</label>
+    <select id="inspect-event"></select>
+    <button id="inspect-prev" type="button" aria-label="Previous event">←</button><button id="inspect-next" type="button" aria-label="Next event">→</button>
+  </div>
+  <div id="inspect-detail" aria-live="polite"></div>
+  <div id="compare-inline"></div>
+  <section id="compare-panel" aria-labelledby="compare-heading">
+    <div class="compare-head"><h3 id="compare-heading">What if the threshold changed?</h3></div>
+    <form id="inspect-compare"><label>Comparison<select id="inspect-clause"></select></label><label>Try value<input type="number" step="any" id="inspect-value" required></label><button type="submit">Compare</button></form>
+    <div id="inspect-comparison" aria-live="polite"></div>
+  </section>
+  <div class="inspect-footer"><span id="inspect-footnote"></span><button id="inspect-practice" type="button">Run in my inbox</button><button id="inspect-resume" type="button" hidden>Return to capture</button><button id="inspect-example" type="button" hidden>Open example</button><button id="inspect-stop" type="button" hidden>End capture</button></div>
+  <p id="inspect-status" role="status"></p>
+</section>
+
       <section id="market" aria-labelledby="market-heading">
         <div class="scope"><div class="scope-top"><div><p class="scope-source"><i></i> Twelve Data WebSocket</p><h2 id="market-heading">Your watchlist</h2></div><label class="sr-only" for="market-symbol">Chart symbol</label><select id="market-symbol" hidden></select></div>
           <div id="market-empty"><h3>Watch your first market</h3><p>Activate a price rule to follow its live quotes and receive crossing alerts.</p><button id="watch-market" type="button">Create a market rule</button></div>
@@ -54,6 +78,7 @@
       </section>
       </div>
       <div class="ledger">
+        <div id="compare-rail" hidden></div>
         <section aria-labelledby="rules-heading"><div class="section-head"><h2 id="rules-heading" tabindex="-1">Active rules</h2><button type="button" id="manage-create" class="text-button">+ Add rule</button></div>
           <ul id="rules"><li class="empty">Loading rules…</li></ul></section>
         <section aria-labelledby="inbox-heading"><div class="section-head"><h2 id="inbox-heading" tabindex="-1">Alert inbox</h2><span class="caption">Last 7 days</span></div>
@@ -64,6 +89,7 @@
         </section>
       </div>
     </div>
+    <dialog id="inspect-choose" aria-labelledby="inspect-choose-title"><div class="dialog-head"><h2 id="inspect-choose-title">Inspect a symbol</h2><button class="close" id="close-inspect-choose" aria-label="Close symbol selector">×</button></div><form id="inspect-choose-form"><label>Symbol<select id="inspect-choose-symbol"></select></label><p class="detail">Capture the next 64 events for this rule. Starting a capture replaces your previous one.</p><button class="primary">Start capture</button></form></dialog>
     <dialog id="editor" aria-labelledby="build-heading"><div class="dialog-head"><div><p class="context">Rule editor</p><h2 id="build-heading">Create rule</h2></div><button id="cancel-rule" type="button" class="close" aria-label="Close rule editor">×</button></div>
       <form id="rule-form">
         <div class="pair"><label>Rule name<input id="name" placeholder="e.g. BTC breakout" required maxlength="240"></label>

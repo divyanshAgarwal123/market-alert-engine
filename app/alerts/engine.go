@@ -59,6 +59,7 @@ type indexedRule struct {
 }
 
 type Engine struct {
+	inspect   inspector
 	db        *bolt.DB
 	mu        sync.RWMutex
 	rules     map[string]indexedRule
@@ -228,6 +229,9 @@ func (e *Engine) Delete(user, id string) error {
 	for symbol, state := range changed {
 		e.states[symbol] = state
 	}
+	if c := e.inspect.byUser[user]; c != nil && c.rule.ID == id {
+		e.inspect.remove(user)
+	}
 	delete(e.rules, id)
 	delete(e.byUser[user], id)
 	if len(e.byUser[user]) == 0 {
@@ -358,6 +362,16 @@ func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error
 	}
 	changed := make(map[string]State, len(times))
 	var pending []delivery
+	var staged observations
+	if len(e.inspect.byUser) > 0 {
+		staged = make(observations)
+	}
+	observedAt := time.Now()
+	for user, c := range e.inspect.byUser {
+		if !c.expires.After(observedAt) {
+			e.inspect.remove(user)
+		}
+	}
 	accepted := 0
 	for _, tick := range ticks {
 		state, ok := changed[tick.Symbol]
@@ -376,9 +390,17 @@ func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error
 			previousSource = state.Time
 		}
 		if !tick.SourceTime.IsZero() && sourceTime.Truncate(time.Minute).Before(previousSource.Truncate(time.Minute)) {
-			state.correctCandle(tick)
+			edits := state.correctCandle(tick)
+			if watches := e.inspect.bySymbol[tick.Symbol]; len(watches) > 0 && len(edits) > 0 {
+				staged.addCorrections(watches, observedAt, tick, state, edits)
+			}
 		} else {
-			pending = state.evaluateTick(tick, e.bySymbol[tick.Symbol], pending)
+			plan := e.bySymbol[tick.Symbol]
+			if watches := e.inspect.bySymbol[tick.Symbol]; len(watches) > 0 && plan != nil {
+				pending = staged.recordTick(watches, observedAt, tick, sourceTime, &state, plan, pending)
+			} else {
+				pending = state.evaluateTick(tick, plan, pending)
+			}
 			state.SourceTime = sourceTime
 		}
 		changed[tick.Symbol] = state
@@ -401,6 +423,15 @@ func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error
 	}
 	for symbol, state := range changed {
 		e.states[symbol] = state
+	}
+	for c, events := range staged {
+		c.events = append(c.events, events...)
+		if len(c.events) >= captureLimit {
+			delete(e.inspect.bySymbol[c.symbol], e.rules[c.rule.ID].User)
+			if len(e.inspect.bySymbol[c.symbol]) == 0 {
+				delete(e.inspect.bySymbol, c.symbol)
+			}
+		}
 	}
 	e.ticks.Add(uint64(accepted))
 	e.fired.Add(uint64(len(pending)))

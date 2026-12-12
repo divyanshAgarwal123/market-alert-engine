@@ -2,7 +2,7 @@
 
 A Go service that watches a trader’s rules against Twelve Data quotes. Each false-to-true transition produces one durable alert per rule and symbol. The dashboard shows the triggering price and time, active rules and a 30-trading-day comparison across watched symbols.
 
-[Open the hackathon dashboard](https://senate-search-financing-secrets.trycloudflare.com/) · [Public API base](https://f1a6-2405-201-4018-c8ad-e499-e01b-d923-255.ngrok-free.app/) · [Machine-readable API](app/alerts/web/openapi.json) · [Official backend challenge](https://github.com/twelvedata/hackathon-backend)
+[Open Relay and the public API](https://senate-search-financing-secrets.trycloudflare.com/) · [Alternate API base](https://f1a6-2405-201-4018-c8ad-e499-e01b-d923-255.ngrok-free.app/) · [Machine-readable API](app/alerts/web/openapi.json) · [Official backend challenge](https://github.com/twelvedata/hackathon-backend)
 
 Both HTTPS endpoints serve the same Go process and persistent Docker volume. The tunnel agents relaunch at login and on failure. Availability requires this Mac, its network and Docker to stay online. A new quick tunnel can change the dashboard address. A fresh browser gets its own trader namespace. The challenge API uses user IDs in paths and does not authenticate trader accounts. Use demo data.
 
@@ -28,6 +28,14 @@ curl -fsS http://127.0.0.1:8080/healthz
 Run one writer per database file. Place a TLS reverse proxy in front of port 8080 for remote access. `/status` exposes received tick and alert counts, REST requests, throttling, the age of the provider’s candle timestamp when its latest quote arrived and the latest database batch commit duration. Process counters reset on restart. Rules, alert history and evaluation state persist.
 
 ## Try the dashboard
+
+The workspace opens on the **Rule inspector**. Event 4 of the practice feed crosses from 99 to 101. The one-minute RSI is 66.667, above the rule’s cutoff of 40, so the rule stays silent. Choose **Compare** with a proposed cutoff of 70. The preview adds event 4 and keeps the original firing at event 7. Select **Candle corrected** to see the later revision of a historical close. **Run in my inbox** sends the seven ordered practice ticks to a fresh evaluation symbol and delivers the one original alert. The simulated correction appears only in the example.
+
+![Relay showing the selected crossing and a threshold comparison](verification/inspector.png)
+
+For your own streaming rule, choose **Inspect**, select its symbol and start the capture. Click a chart point or use the event selector to see every comparison’s observed values and status. **Compare** replays one changed numeric right-hand threshold against the recorded inputs with the same initial alert state. **Create rule from comparison** opens an editable draft.
+
+Captures are opt-in and start with the next committed event. Each trader can inspect one symbol and rule for up to 64 events or 15 minutes. The engine allows 32 captures and 16 comparisons per inspected rule. Captures are temporary and reset on restart. Published inbox alerts remain durable. When a retained candle is revised, the inspector can compare its original closing-tick decision with the effect of revising that interval alone, provided the closing tick is in the capture. Comparisons use the observations available when each tick arrived.
 
 Choose **Create rule** to open the editor. The BTC + RSI example combines a price crossing with a five-minute indicator. **+ Condition** adds a comparison and **+ Group** nests AND/OR conditions. **Activate rule** starts the watch. Active rules, recent alerts and measured engine throughput are visible together on the workspace.
 
@@ -77,7 +85,7 @@ go test -race ./...
 go vet ./...
 golangci-lint run ./...
 python3 scripts/check_api.py --url http://127.0.0.1:8080
-python3 scripts/loadcheck.py --distinct --url http://127.0.0.1:8080
+python3 scripts/loadcheck.py --distinct --inspect-burst --url http://127.0.0.1:8080
 CHECK_CREDIT_WINDOWS=1 go test -v -count=1 -run TestDailyInstrumentLoad ./internal/sources
 python3 scripts/check_indicators.py --url http://127.0.0.1:8080
 ```

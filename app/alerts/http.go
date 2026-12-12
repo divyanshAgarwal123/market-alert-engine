@@ -25,6 +25,16 @@ type API struct {
 
 func (api API) Routes() http.Handler {
 	mux := http.NewServeMux()
+	example := exampleInspection()
+	mux.HandleFunc("GET /demo/inspection", func(w http.ResponseWriter, r *http.Request) { writeInspection(w, r, example) })
+	mux.HandleFunc("POST /users/{user}/inspection", withUser(api.beginCapture))
+	mux.HandleFunc("GET /users/{user}/inspection", withUser(api.readCapture))
+	mux.HandleFunc("DELETE /users/{user}/inspection", withUser(func(w http.ResponseWriter, _ *http.Request, user string) {
+		api.Engine.mu.Lock()
+		api.Engine.inspect.remove(user)
+		api.Engine.mu.Unlock()
+		w.WriteHeader(204)
+	}))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		jsonResponse(w, 200, map[string]string{"status": "ok"})
 	})
@@ -62,6 +72,8 @@ func (api API) Routes() http.Handler {
 	serveAsset("/{$}", "index.html", "text/html; charset=utf-8")
 	serveAsset("/dm-sans.woff2", "dm-sans.woff2", "font/woff2")
 	serveAsset("/FONT-LICENSE.txt", "FONT-LICENSE.txt", "text/plain; charset=utf-8")
+	serveAsset("/inspector.js", "inspector.js", "text/javascript; charset=utf-8")
+	serveAsset("/inspector.css", "inspector.css", "text/css; charset=utf-8")
 	serveAsset("/market.js", "market.js", "text/javascript; charset=utf-8")
 	serveAsset("/builder.js", "builder.js", "text/javascript; charset=utf-8")
 	serveAsset("/crossing.js", "crossing.js", "text/javascript; charset=utf-8")

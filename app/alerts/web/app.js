@@ -1,5 +1,6 @@
 import {setupBuilder} from "/builder.js";
 import {setupCrossing} from "/crossing.js";
+import {setupInspector} from "/inspector.js";
 import {setupMarket} from "/market.js";
 const $ = id => document.getElementById(id);
 let trader = localStorage.getItem("market-alerts-trader");
@@ -61,14 +62,20 @@ $("new-rule").addEventListener("click",openEditor);
 $("manage-create").addEventListener("click",openEditor);
 $("watch-market").addEventListener("click",()=>loadTemplate("price"));
 $("close-receipt").addEventListener("click",()=>$("receipt").close());
-function showView(replay) {
-  $("sample").hidden=!replay;$("market").hidden=replay;
-  document.querySelector(".starters").hidden=replay;
-  $("show-market").setAttribute("aria-pressed",String(!replay));
-  $("show-replay").setAttribute("aria-pressed",String(replay));
+let view;
+function showView(next) {
+  view=next;
+  for(const [name,panel] of [["inspect","inspect"],["market","market"],["replay","sample"]]){
+    $(panel).hidden=view!==name;
+    $("show-"+name).setAttribute("aria-pressed",String(view===name));
+  }
+  document.querySelector(".starters").hidden=view==="replay";
+  inspector.layout(view==="inspect");
+  if(view==="inspect") inspector.open();
 }
-$("show-market").addEventListener("click",()=>showView(false));
-$("show-replay").addEventListener("click",()=>showView(true));
+const inspector=setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule(rule){builder.load(rule,true);openEditor();}});
+for(const name of ["inspect","market","replay"]) $("show-"+name).addEventListener("click",()=>showView(name));
+showView(location.hash==="#market" ? "market" : "inspect");
 function loadTemplate(kind) {
   const current=latestQuotes.find(q=>q.symbol==="BTC/USD")?.price;
   const templates={
@@ -171,6 +178,15 @@ function ruleRow(rule) {
     catch (error) { message($("workspace-status"),error.message,true); }
   });
   if (supportsDaily(rule.condition) && rule.symbols.every(symbol => !symbol.startsWith("EVAL:"))) actions.append(backtest);
+  const streamable = condition => {
+    const children=condition.all ?? condition.any;
+    return children ? children.every(streamable) : !condition.news && [condition.left,condition.right].every(o=>!o.field && o.indicator?.interval!=="1day");
+  };
+  if(streamable(rule.condition)){
+    const inspect=element("button","Inspect");
+    inspect.addEventListener("click",()=>inspector.choose(rule));
+    actions.prepend(inspect);
+  }
   const duplicate=element("button","Duplicate");
   duplicate.setAttribute("aria-label","Duplicate "+rule.name);
   duplicate.addEventListener("click",()=>{builder.load({...rule,name:"Copy of "+rule.name},true);openEditor();});

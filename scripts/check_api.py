@@ -44,13 +44,13 @@ def main():
     try:
         for path, marker in [("/", b"Alert workspace"), ("/styles.css", b"@font-face"),
                              ("/app.js", b"refreshRules"), ("/crossing.js", b"setupCrossing"),
-                             ("/builder.js", b"setupBuilder"), ("/market.js", b"setupMarket"), ("/dm-sans.woff2", b"wOF2"),
+                             ("/builder.js", b"setupBuilder"), ("/market.js", b"setupMarket"), ("/inspector.js", b"setupInspector"), ("/inspector.css",b".inspect"), ("/dm-sans.woff2", b"wOF2"),
                              ("/FONT-LICENSE.txt", b"SIL OPEN FONT LICENSE")]:
             assert marker in call(path), path
         spec = call("/openapi.json")
         operations = {op["operationId"] for resource in spec["paths"].values()
                       for method, op in resource.items() if method in ("get","post","delete")}
-        assert len(operations) == 10
+        assert len(operations) == 14
         assert call("/healthz")["status"] == "ok"
         status = call("/status")
         assert isinstance(status["ticks_processed"], int) and "connected" in status["feed"]
@@ -58,7 +58,14 @@ def main():
         assert not any(s.get("alert_id") for s in call("/demo/crossing?threshold=104")["steps"])
         call("/demo/crossing?threshold=no", expected=400)
         print("PASS dashboard, assets, OpenAPI, health, status and sample replay")
+        demo = call("/demo/inspection?path=1.2&threshold=70")["events"]
+        assert sum(e["result"]=="fired" for e in demo)==1 and sum(e.get("alternative")=="fired" for e in demo)==2
+        assert demo[-1]["revisions"][0]["revised"]=="fired"
+        call("/demo/inspection?path=8&threshold=20", expected=400)
         rid = create("Audit crossing", [symbol], price)
+        call(root+"/inspection","POST",{"rule_id":rid,"symbol":symbol},204)
+        call(root+"-other/inspection",expected=404)
+
         assert [r["rule_id"] for r in call(root + "/rules")["rules"]] == [rid]
         assert call(root + "-other/rules")["rules"] == []
         assert call(root + "/quotes")["quotes"] == []
@@ -89,6 +96,10 @@ def main():
         assert [a["values"]["price"] for a in alerts] == [101,104]
         for a, i in zip(alerts,(1,4)):
             assert dt.datetime.fromisoformat(a["triggered_at"].replace("Z","+00:00")) == start + dt.timedelta(seconds=i)
+        events = call(root+"/inspection")["events"]
+        assert [e["alert_id"] for e in events if e.get("alert_id")] == [a["alert_id"] for a in alerts]
+        call(root+"/inspection","DELETE",expected=204)
+        call(root+"/inspection",expected=404)
         cutoff = alerts[-1]["detected_at"]
         assert call(root + "/alerts?since=" + cutoff)["alerts"] == [a for a in alerts if a["detected_at"] >= cutoff]
         assert call(root + "-other/alerts")["alerts"] == []
