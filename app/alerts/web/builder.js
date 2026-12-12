@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-const metrics = {price: "Price", rsi: "RSI", sma: "SMA", ema: "EMA", roc: "Rate of change"};
+const metrics = {price: "Price", rsi: "RSI", sma: "SMA", ema: "EMA", roc: "Rate of change", macd: "MACD", bbands: "Bollinger Bands"};
 const operators = {crosses_above: "Crosses above", crosses_below: "Crosses below", gt: "Above", lt: "Below", gte: "At or above", lte: "At or below"};
 
 function select(options, value) {
@@ -10,6 +10,7 @@ function select(options, value) {
 }
 function field(title, control) {
   const label = document.createElement("label");
+  control.setAttribute("aria-label",title);
   label.append(title, control);
   return label;
 }
@@ -39,8 +40,21 @@ function comparison(metricName = "price", operator = "crosses_above", value = 95
   const period = numberInput(14, true);
   const study = document.createElement("fieldset");
   study.className = "pair panel";
-  study.append(field("Interval", interval), field("Period", period));
-  function toggleStudy() { study.hidden = study.disabled = metric.value === "price"; }
+  const periodLabel=field("Period", period);
+  const line = document.createElement("select");
+  const lineLabel=field("Indicator line",line);
+  const lines = {
+    macd:{macd:"MACD",macd_signal:"Signal line",macd_hist:"Histogram"},
+    bbands:{upper_band:"Upper band",middle_band:"Middle band",lower_band:"Lower band"}
+  };
+  study.append(field("Interval", interval), periodLabel, lineLabel);
+  function toggleStudy() {
+    study.hidden = study.disabled = metric.value === "price";
+    periodLabel.hidden = period.disabled = metric.value === "macd";
+    lineLabel.hidden = line.disabled = !lines[metric.value];
+    line.replaceChildren(...Object.entries(lines[metric.value] ?? {}).map(([v,text])=>new Option(text,v)));
+    period.value = metric.value === "bbands" ? 20 : metric.value === "rsi" ? 14 : 9;
+  }
   metric.addEventListener("change", toggleStudy);
   toggleStudy();
   const pair = document.createElement("div");
@@ -48,7 +62,10 @@ function comparison(metricName = "price", operator = "crosses_above", value = 95
   pair.append(field("Comparison", op), field("Threshold", threshold));
   node.append(field("Metric", metric), study, pair);
   return {node, read() {
-    const left = metric.value === "price" ? {price:{}} : {indicator:{name:metric.value,interval:interval.value,time_period:period.valueAsNumber}};
+    const indicator={name:metric.value,interval:interval.value};
+    if (!period.disabled) indicator.time_period=period.valueAsNumber;
+    if (!line.disabled) indicator.output=line.value;
+    const left = metric.value === "price" ? {price:{}} : {indicator};
     return {left, op:op.value, right:{value:threshold.valueAsNumber}};
   }};
 }

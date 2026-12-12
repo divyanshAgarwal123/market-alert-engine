@@ -1,59 +1,68 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Market Alerts</title>
-  <link rel="stylesheet" href="/styles.css">
-  <script type="module" src="/app.js"></script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111936"><title>Relay | Alert workspace</title>
+  <link rel="stylesheet" href="/styles.css"><script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header><div class="mast">
-    <h1>Market alerts</h1>
-    <div class="top-tools"><span id="feed-status" aria-live="polite">Checking feed</span><a href="/openapi.json">API reference ↗</a></div>
-  </div></header>
-  <main>
-    <section id="sample" aria-labelledby="sample-heading">
-      <div class="section-head"><div><span class="kicker">Sample ticks</span><h2 id="sample-heading">Crossing replay</h2></div>
-        <button type="button" id="play" disabled>▶ Play replay</button></div>
-      <div class="sample-tools">
-        <label>Price crosses above <select id="sample-target" aria-label="Replay threshold">
-          <option>98</option><option>99</option><option selected>100</option><option>101</option><option>102</option><option>103</option><option>104</option>
-        </select></label>
-        <span id="sample-count" aria-live="polite"></span>
-      </div>
-      <canvas id="trace" role="img" aria-label="Sample price curve and crossing threshold. Select a tick below to inspect it."></canvas>
-      <div id="tick-list" aria-label="Inspect sample ticks"></div>
-      <div class="readout" aria-live="polite"><strong id="step-title">Loading replay…</strong><p id="step-detail"></p><small id="step-id"></small></div>
-    </section>
-    <aside aria-labelledby="build-heading"><h2 id="build-heading">Create rule</h2>
-      <form id="rule-form">
-        <label>Rule name<input id="name" placeholder="e.g. BTC breakout" required maxlength="240"></label>
-        <label>Symbols<input id="symbols" value="BTC/USD" required><small>Separate symbols with commas.</small></label>
-        <label>Rule input<select id="mode">
-          <option value="visual">Visual builder</option><option value="news">Company news release</option><option value="json">Condition JSON</option>
-        </select></label>
-        <fieldset id="visual-panel" class="panel">
-          <div class="editor-head"><strong>Conditions</strong><button id="example" class="text-button" type="button">Load BTC + RSI example</button></div>
-          <div id="builder"></div>
-        </fieldset>
-        <fieldset id="json-panel" class="panel" hidden disabled><label>Condition JSON<textarea id="condition" rows="10" required spellcheck="false"></textarea></label></fieldset>
-        <p id="news-help" class="detail" hidden>Watch each symbol for new company press releases.</p>
-        <button class="primary" type="submit">Create rule</button>
-        <p id="form-status" role="status"></p>
-      </form>
-    </aside>
-    <div class="workspace">
-      <section aria-labelledby="inbox-heading">
-        <div class="section-head"><h2 id="inbox-heading">Alert inbox</h2><small id="feed-count"></small></div>
-        <ol id="inbox" aria-live="polite"><li class="empty">Your live alerts will appear here when a rule fires.</li></ol>
-      </section>
-      <section aria-labelledby="rules-heading">
-        <div class="section-head"><h2 id="rules-heading">Active rules</h2><small id="rule-count"></small></div>
-        <ul id="rules"><li class="empty">Create a rule to start watching a symbol.</li></ul>
-      </section>
-      <section id="replay-panel" hidden aria-live="polite"><h2>30-day backtest</h2><div id="backtest"></div></section>
+  <a class="skip" href="#main">Skip to workspace</a>
+  <header class="mast">
+    <div class="shell mast-inner">
+      <a class="brand" href="#main" aria-label="Relay workspace"><i class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b></i>Relay</a>
+      <nav aria-label="Main"><a href="#main" aria-current="page">Workspace</a><a href="/openapi.json">API reference <span aria-hidden="true">↗</span></a></nav>
+      <span id="feed-status" class="feed" role="status">Checking feed</span>
     </div>
+  </header>
+  <main class="shell" id="main" tabindex="-1">
+    <div class="page-title"><div><p class="context">Market alerts</p><h1>Alert workspace</h1></div>
+      <button class="primary" id="new-rule" type="button"><b aria-hidden="true">+</b> Create rule</button></div>
+    <div class="metrics" aria-label="Workspace metrics">
+      <a href="#rules-heading"><span>Active rules</span><strong id="rule-count">—</strong></a>
+      <a href="#inbox-heading"><span>Alerts <small>/ 7 days</small></span><strong id="alert-count">—</strong></a>
+      <div><span>Engine ticks <small>/ since restart</small></span><strong id="feed-count">—</strong></div>
+    </div>
+    <div class="layout">
+      <section id="sample" aria-labelledby="sample-heading">
+        <div class="scope">
+          <div class="scope-top"><div><p class="scope-source"><i aria-hidden="true"></i> Sample data</p><h2 id="sample-heading">Crossing replay</h2></div>
+            <button type="button" id="play" disabled>Play replay</button></div>
+          <div class="plot-info"><span class="line-key">Price</span><label class="target-key">Threshold <select id="sample-target" aria-label="Replay threshold">
+            <option>98</option><option>99</option><option selected>100</option><option>101</option><option>102</option><option>103</option><option>104</option>
+          </select></label></div>
+          <div class="plot"><canvas id="trace" role="img" aria-label="Five sample prices. Select a tick below for its price and alert status."></canvas></div>
+          <div id="tick-list" aria-label="Inspect sample ticks"></div>
+        </div>
+        <div class="sample-result"><div><span id="sample-count" class="caption" aria-live="polite">Loading sample</span>
+          <div class="readout" aria-live="polite"><h3 id="step-title">Loading replay…</h3><p id="step-detail"></p><small id="step-id"></small></div></div>
+          <button type="button" id="try-rule" disabled title="Create a practice rule and send these five sample prices through your inbox">Test in my inbox</button></div>
+        <p id="practice-status" role="status"></p>
+      </section>
+      <div class="ledger">
+        <section aria-labelledby="rules-heading"><div class="section-head"><h2 id="rules-heading" tabindex="-1">Active rules</h2><button type="button" id="manage-create" class="text-button">+ Add rule</button></div>
+          <ul id="rules"><li class="empty">Loading rules…</li></ul></section>
+        <section aria-labelledby="inbox-heading"><div class="section-head"><h2 id="inbox-heading" tabindex="-1">Alert inbox</h2><span class="caption">Last 7 days</span></div>
+          <ol id="inbox"><li class="empty">Loading alerts…</li></ol></section>
+        <section class="monitor" aria-labelledby="monitor-heading"><div class="section-head"><h2 id="monitor-heading">Engine activity</h2><span class="caption">Last 60 seconds</span></div>
+          <div class="monitor-body"><p><strong id="tick-rate">—</strong><small> ticks / sec</small></p><canvas id="flow" aria-label="Tick throughput sampled from the engine over the last minute" role="img"></canvas></div>
+          <p class="detail" id="flow-status">Collecting samples…</p>
+        </section>
+      </div>
+    </div>
+    <dialog id="editor" aria-labelledby="build-heading"><div class="dialog-head"><div><p class="context">Rule editor</p><h2 id="build-heading">Create rule</h2></div><button id="cancel-rule" type="button" class="close" aria-label="Close rule editor">×</button></div>
+      <form id="rule-form">
+        <div class="pair"><label>Rule name<input id="name" placeholder="e.g. BTC breakout" required maxlength="240"></label>
+          <label>Symbols<input id="symbols" value="BTC/USD" required aria-describedby="symbol-hint"></label></div>
+        <small id="symbol-hint">Separate multiple symbols with commas.</small>
+        <label>Rule type<select id="mode"><option value="visual">Visual builder</option><option value="news">Company news release</option><option value="json">Condition JSON</option></select></label>
+        <fieldset id="visual-panel" class="panel"><div class="editor-head"><strong>Conditions</strong><button id="example" class="text-button" type="button">Load BTC + RSI example</button></div><div id="builder"></div></fieldset>
+        <fieldset id="json-panel" class="panel" hidden disabled><label>Condition JSON<textarea id="condition" rows="9" required spellcheck="false"></textarea></label></fieldset>
+        <p id="news-help" class="detail" hidden>Receive new company press releases for each symbol.</p>
+        <p id="form-status" role="status"></p><button class="primary" type="submit">Activate rule</button>
+      </form>
+    </dialog>
+    <dialog id="replay-panel" aria-labelledby="backtest-title"><div class="dialog-head"><div><p class="context">30-day backtest</p><h2 id="backtest-title">Rule history</h2></div><button id="close-history" type="button" class="close" aria-label="Close backtest">×</button></div><div id="backtest" role="status"></div></dialog>
+    <p id="workspace-status" role="status"></p>
+    <noscript>JavaScript is required for the interactive rule editor. The API reference is available above.</noscript>
   </main>
-</body>
-</html>
+</body></html>

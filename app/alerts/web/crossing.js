@@ -1,6 +1,8 @@
 const byId = id => document.getElementById(id);
 
-export function setupCrossing() {
+export function setupCrossing(runPractice) {
+  const practice = byId("try-rule");
+  let saving = false;
   const target = byId("sample-target");
   const canvas = byId("trace");
   const play = byId("play");
@@ -14,7 +16,8 @@ export function setupCrossing() {
   function stop() {
     clearInterval(timer);
     timer = undefined;
-    play.textContent = "▶ Play replay";
+    play.textContent = "Play replay";
+    play.dataset.playing="false";
   }
 
   function draw() {
@@ -28,33 +31,43 @@ export function setupCrossing() {
     if (!g) return;
     g.scale(dpr,dpr);
     const steps = replay.steps;
-    const left = 37, right = width - 26;
+    const left = 30, right = width - 30;
     const low = Math.min(...steps.map(s=>s.price),replay.threshold)-1;
     const high = Math.max(...steps.map(s=>s.price),replay.threshold)+1;
-    const y = price => 10+(high-price)/(high-low)*(height-34);
+    const bottom = height-16;
+    const y = price => 18+(high-price)/(high-low)*(bottom-18);
     points = steps.map((s,i)=>({x:left+i*(right-left)/(steps.length-1),y:y(s.price)}));
     g.font = "11px ui-monospace, monospace";
     g.textAlign = "right";
     for (let price = Math.ceil(low/2)*2; price <= high; price+=2) {
-      g.strokeStyle="#31514b";
+      g.strokeStyle="#394463"; g.lineWidth=1;
       g.beginPath(); g.moveTo(left,y(price)); g.lineTo(right,y(price)); g.stroke();
-      g.fillStyle="#b5cbc1"; g.fillText(String(price),left-8,y(price)+4);
+      g.fillStyle="#b3c1dc"; g.fillText(String(price),left-6,y(price)+4);
     }
+    const path = new Path2D();
+    points.forEach((p,i)=>{ if(i===0) path.moveTo(p.x,p.y); else path.lineTo(p.x,p.y); });
+    const area = new Path2D(path);
+    area.lineTo(right,bottom); area.lineTo(left,bottom); area.closePath();
+    const wash=g.createLinearGradient(0,18,0,bottom);
+    wash.addColorStop(0,"#9fb7ff48");wash.addColorStop(1,"#809cff04");
+    g.fillStyle=wash;g.fill(area);
     const lineY=y(replay.threshold);
-    g.setLineDash([4,5]); g.strokeStyle="#e5c684";
+    g.setLineDash([5,5]); g.strokeStyle="#ffca76";
     g.beginPath(); g.moveTo(left,lineY); g.lineTo(right,lineY); g.stroke();
-    g.setLineDash([]);
-    g.beginPath();
-    points.forEach((p,i)=>{ if(i===0) g.moveTo(p.x,p.y); else g.lineTo(p.x,p.y); });
-    g.strokeStyle="#b4eec8"; g.lineWidth=2.5; g.stroke();
+    g.setLineDash([]); g.strokeStyle="#b6caff"; g.lineWidth=2.8;g.stroke(path);
     points.forEach((p,i)=>{
       const fired = Boolean(steps[i].alert_id);
-      g.fillStyle=fired?"#d4f389":"#193b32";
-      g.strokeStyle=fired?"#d4f389":"#b4eec8"; g.lineWidth=2;
-      g.beginPath(); g.arc(p.x,p.y,fired?5.5:4,0,Math.PI*2);g.fill();g.stroke();
+      g.beginPath();g.moveTo(p.x,p.y+6);g.lineTo(p.x,bottom);
+      g.strokeStyle=i===selected?"#a2afcd":"#465471";g.lineWidth=1;g.setLineDash([2,4]);g.stroke();g.setLineDash([]);
+      g.fillStyle=fired?"#ffca76":"#1e2a4a";g.strokeStyle=fired?"#ffca76":"#bdd0ff";g.lineWidth=2;
+      g.beginPath();g.arc(p.x,p.y,fired?5:4,0,Math.PI*2);g.fill();g.stroke();
+      if (fired) {
+        g.fillStyle="#ffe0aa";g.textAlign="center";g.font="600 11px DM Sans, sans-serif";
+        g.fillText("Fired",p.x,p.y-13);
+      }
       if(i===selected) {
         g.strokeStyle="#fff";g.lineWidth=1.5;
-        g.beginPath();g.arc(p.x,p.y,10,0,Math.PI*2);g.stroke();
+        g.beginPath();g.arc(p.x,p.y,9,0,Math.PI*2);g.stroke();
       }
     });
   }
@@ -90,6 +103,8 @@ export function setupCrossing() {
     const current=++version;
     stop();
     play.disabled=true;
+    practice.disabled=true;
+    byId("practice-status").textContent="";
     try {
       const response = await fetch("/demo/crossing?threshold="+encodeURIComponent(target.value));
       if(!response.ok) throw new Error("Replay unavailable");
@@ -105,11 +120,12 @@ export function setupCrossing() {
         name.textContent="Tick "+s.tick;
         const value=document.createElement("strong"); value.textContent=String(s.price);
         b.append(name,value);
-        if (s.alert_id) {b.classList.add("fired"); const tag=document.createElement("span"); tag.textContent="Alert";b.append(tag);}
+        if (s.alert_id) {b.classList.add("fired"); b.setAttribute("aria-label", "Tick "+s.tick+", price "+s.price+", alert fired");}
         b.addEventListener("click",()=>{stop(); inspect(i);});
         return b;
       }));
       play.disabled=false;
+      practice.disabled=saving;
       inspect(0);
     } catch {
       if(current!==version) return;
@@ -124,8 +140,9 @@ export function setupCrossing() {
   target.addEventListener("change",load);
   play.addEventListener("click",()=>{
     if(timer){stop();return;}
-    inspect(0);
-    play.textContent="Pause replay";
+    if(selected===replay.steps.length-1) inspect(0);
+    play.dataset.playing="true";
+    play.textContent="Pause";
     timer=setInterval(()=>{
       inspect(selected+1);
       if(selected===replay.steps.length-1) stop();
@@ -137,6 +154,19 @@ export function setupCrossing() {
     const nearest=points.reduce((best,p,i)=>Math.abs(p.x-x)<Math.abs(points[best].x-x)?i:best,0);
     stop();inspect(nearest);
   });
+  practice.addEventListener("click",async()=>{
+    if(saving || !replay) return;
+    saving=true;practice.disabled=true;
+    const status=byId("practice-status");
+    status.classList.remove("error");status.textContent="Sending five sample ticks…";
+    try {
+      await runPractice(replay);
+      status.textContent="Five sample ticks processed. Your rule and any matching alerts are in the workspace.";
+    } catch(error) {
+      status.classList.add("error");status.textContent=error.message;
+    } finally { saving=false;practice.disabled=!replay || play.disabled; }
+  });
+  document.addEventListener("visibilitychange",()=>{ if(document.hidden) stop(); });
   new ResizeObserver(draw).observe(canvas);
   load();
 }

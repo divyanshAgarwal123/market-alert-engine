@@ -51,6 +51,7 @@ func (a *Average) step(value float64, period int, alpha float64) Number {
 }
 
 type Study struct {
+	Version                  int       `json:"version,omitempty"`
 	Spec                     Indicator `json:"spec"`
 	Result                   Number    `json:"result"`
 	Window                   []float64 `json:"window,omitempty"`
@@ -62,7 +63,7 @@ type Study struct {
 }
 
 func (s *Study) step(close float64) {
-	period := s.Spec.Param("time_period", 14)
+	period := s.Spec.Period()
 	switch s.Spec.Name() {
 	case "sma", "bbands":
 		if len(s.Window) < period {
@@ -80,11 +81,11 @@ func (s *Study) step(close float64) {
 			mean := s.Sum / float64(period)
 			result := mean
 			dev := math.Sqrt(math.Max(0, s.Squares/float64(period)-mean*mean))
-			switch s.Spec.string("component") {
-			case "upper", "upper_band":
-				result = mean + 2*dev
-			case "lower", "lower_band":
-				result = mean - 2*dev
+			switch s.Spec.Output() {
+			case "upper_band":
+				result = mean + s.Spec.deviations()*dev
+			case "lower_band":
+				result = mean - s.Spec.deviations()*dev
 			}
 			s.Result = Number{result, true}
 		}
@@ -123,10 +124,10 @@ func (s *Study) step(close float64) {
 		if f.Valid && l.Valid {
 			line := f.Value - l.Value
 			trigger := s.Signal.step(line, signal, 2/float64(signal+1))
-			switch s.Spec.string("component") {
-			case "signal", "macd_signal":
+			switch s.Spec.Output() {
+			case "macd_signal":
 				s.Result = trigger
-			case "hist", "macd_hist":
+			case "macd_hist":
 				s.Result = Number{line - trigger.Value, trigger.Valid}
 			default:
 				s.Result = Number{line, true}
@@ -150,10 +151,12 @@ func frameStudy(frame *Frame, key string, indicator Indicator) *Study {
 	if frame.Studies == nil {
 		frame.Studies = make(map[string]*Study)
 	}
-	if state := frame.Studies[key]; state != nil {
+	// A pre-update study may carry an old implicit period or output. Rebuild it
+	// from the retained closed bars before using its previous value for a crossing.
+	if state := frame.Studies[key]; state != nil && (state.Version >= 1 || !indicator.needsStudyRefresh()) {
 		return state
 	}
-	state := &Study{Spec: indicator}
+	state := &Study{Spec: indicator, Version: 1}
 	for _, candle := range frame.Closed {
 		state.step(candle.Close)
 	}

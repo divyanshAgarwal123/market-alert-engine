@@ -1,7 +1,10 @@
 package sources
 
 import (
+	"github.com/divyanshAgarwal123/market-alert-engine/app/alerts"
+
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -117,4 +120,32 @@ func TestDailyInstrumentLoad(t *testing.T) {
 		t.Errorf("expected 2000 network calls for 4000 reads, got %d", n)
 	}
 	t.Logf("200 traders, 4000 lookups, 2000 instruments; actual local provider requests per UTC minute: %v", buckets)
+}
+
+func TestDailyIndicatorOutputSelection(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("output") || r.URL.Query().Has("component") {
+			t.Error("local output selector forwarded to provider")
+		}
+		_, _ = fmt.Fprint(w, `{"values":[{"datetime":"2026-12-11","upper_band":"105","middle_band":"100","lower_band":"95"}]}`)
+	}))
+	defer s.Close()
+	client := NewREST("test", s.URL)
+	for _, tc := range []struct {
+		args string
+		want float64
+	}{
+		{`{"name":"bbands","interval":"1day"}`, 105},
+		{`{"name":"bbands","interval":"1day","output":"lower_band"}`, 95},
+		{`{"name":"bbands","interval":"1day","component":"middle_band"}`, 100},
+	} {
+		var i alerts.Indicator
+		if err := json.Unmarshal([]byte(tc.args), &i); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := client.DailyIndicator(context.Background(), "TEST", i)
+		if err != nil || !rows["2026-12-11"].Valid || rows["2026-12-11"].Value != tc.want {
+			t.Fatalf("%s: got %v, %v", tc.args, rows, err)
+		}
+	}
 }

@@ -1,4 +1,4 @@
-# Market Alert Engine
+# Relay · Market Alert Engine
 
 A Go service that watches a trader’s rules against Twelve Data quotes. Each false-to-true transition produces one durable alert per rule and symbol. The dashboard shows the triggering price and time, active rules and a 30-trading-day comparison across watched symbols.
 
@@ -29,9 +29,13 @@ Run one writer per database file. Place a TLS reverse proxy in front of port 808
 
 ## Try the dashboard
 
-Choose **Play replay** to follow five sample ticks through the same Go evaluator used for live quotes. Select a chart marker or numbered tick to inspect the transition and its sample alert ID. Change the threshold to see the result of evaluating the same prices again. Each sample runs in memory, independently of live rules, feed subscriptions and trader inboxes.
+Choose **Create rule** to open the editor. The BTC + RSI example combines a price crossing with a five-minute indicator. **+ Condition** adds a comparison and **+ Group** nests AND/OR conditions. **Activate rule** starts the watch. Active rules, recent alerts and measured engine throughput are visible together on the workspace.
 
-Choose **Load BTC + RSI example** to edit a price crossing combined with five-minute RSI. **+ Condition** adds a comparison and **+ Group** nests another AND/OR group. Select **Create rule** to activate it. JSON input and company release watches are also available from the rule input menu.
+**Play replay** walks through five synthetic prices. Select a chart point or numbered tick to inspect its receipt. Changing the threshold only updates the isolated preview. **Test in my inbox** creates a practice rule and sends the five prices to its own evaluation symbol through the real API. Repeating the same threshold reuses the rule. The practice feed is labeled in the inbox.
+
+The visual editor supports price, SMA, EMA, RSI, ROC, MACD and Bollinger Bands. For MACD or Bollinger Bands, choose an output line. Use **Condition JSON** for a fundamental or an indicator-to-indicator comparison. Use **Company news release** to watch new announcements. Daily-compatible rules have a **Backtest** action.
+
+![Relay with a practice crossing, its rule and two delivered alerts](verification/dashboard.png)
 
 ## Try a crossing
 
@@ -56,6 +60,12 @@ A fresh demo database returns three accepted ticks and one alert at 12:00:01 UTC
 - **Credits.** A process-wide limiter counts network attempts against 610 REST credits per UTC minute under the event’s accounting. Concurrent identical queries share one upstream request. Daily candles and indicators share a date-keyed cache, fundamentals cache for 24 hours and press releases for one minute. A provider 429 pauses the shared limiter until the next minute.
 - **News.** A rule with `{"condition":{"news":{}}}`, a name and symbols polls Twelve Data’s company press releases. Each publication ID, symbol and rule receipt is saved alongside its alert. Existing headlines and repeat polls produce no new notification. The worker reads the provider’s latest page on each poll.
 
+### Indicator outputs and rule intervals
+
+Set `output` on the indicator to select a line. MACD defaults to `macd` and also supports `macd_signal` and `macd_hist`. Bollinger Bands default to `upper_band` and also support `middle_band` and `lower_band`. The API returns 400 for an unknown line of either study. Earlier explicit `component` selectors remain readable.
+
+A rule may combine 1-minute, 5-minute and hourly studies. A daily indicator or fundamental field can be combined with a daily price or other daily operands. Combining an intraday study with a daily indicator or field returns 400 with instructions to split the rule. Older mixed rules can still be listed and deleted. [Organizer clarification](https://github.com/twelvedata/hackathon-backend/commit/2e3823144cdefe625be24935c35fd06313dd95b6)
+
 ## Verification
 
 The tests and workload scripts can run without an account except where live comparisons are specified. Run burst tests only against a service you operate. Use a dedicated database to keep generated rules and alerts separate from a demo.
@@ -64,6 +74,7 @@ The tests and workload scripts can run without an account except where live comp
 go test -race ./...
 go vet ./...
 golangci-lint run ./...
+python3 scripts/check_api.py --url http://127.0.0.1:8080
 python3 scripts/loadcheck.py --distinct --url http://127.0.0.1:8080
 CHECK_CREDIT_WINDOWS=1 go test -v -count=1 -run TestDailyInstrumentLoad ./internal/sources
 python3 scripts/check_indicators.py --url http://127.0.0.1:8080

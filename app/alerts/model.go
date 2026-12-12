@@ -46,6 +46,62 @@ func (i Indicator) string(name string) string {
 func (i Indicator) Name() string     { return i.string("name") }
 func (i Indicator) Interval() string { return i.string("interval") }
 
+var indicatorLines = map[string][]string{
+	"macd":   {"macd", "macd_signal", "macd_hist"},
+	"bbands": {"upper_band", "middle_band", "lower_band"},
+}
+
+func (i Indicator) Output() string {
+	if output := i.string("output"); output != "" {
+		return output
+	}
+	// Earlier rule definitions used component for the same selector.
+	if legacy := i.string("component"); legacy != "" {
+		switch legacy {
+		case "upper", "middle", "lower":
+			return legacy + "_band"
+		case "signal", "hist":
+			return "macd_" + legacy
+		}
+		return legacy
+	}
+	if lines := indicatorLines[i.Name()]; len(lines) != 0 {
+		return lines[0]
+	}
+	return i.Name()
+}
+
+func (i Indicator) Period() int {
+	fallback := 9
+	switch i.Name() {
+	case "bbands":
+		fallback = 20
+	case "rsi":
+		fallback = 14
+	}
+	return i.Param("time_period", fallback)
+}
+
+func (i Indicator) needsStudyRefresh() bool {
+	switch i.Name() {
+	case "bbands":
+		return i["time_period"] == nil || i["output"] != nil || i["component"] == nil || i["sd"] != nil
+	case "macd":
+		return i["output"] != nil
+	case "sma", "ema", "roc":
+		return i["time_period"] == nil
+	}
+	return false
+}
+
+func (i Indicator) deviations() float64 {
+	var sd float64
+	if json.Unmarshal(i["sd"], &sd) == nil && sd > 0 {
+		return sd
+	}
+	return 2
+}
+
 func (i Indicator) Param(name string, fallback int) int {
 	var value int
 	if json.Unmarshal(i[name], &value) == nil {
@@ -61,6 +117,8 @@ func (i Indicator) Key() string {
 
 var identifier = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 var symbolPattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9 ./_:@^-]{0,63}$`)
+
+var errMixedIntervals = errors.New("condition mixes an intraday indicator with daily data; split the stream and daily conditions into separate rules")
 
 func (r *Rule) Validate() error {
 	r.Name = strings.TrimSpace(r.Name)
@@ -79,7 +137,26 @@ func (r *Rule) Validate() error {
 	}
 	slices.Sort(r.Symbols)
 	r.Symbols = slices.Compact(r.Symbols)
-	return r.Condition.validate("condition")
+	if err := r.Condition.validate("condition"); err != nil {
+		return err
+	}
+	var intraday, daily bool
+	r.Condition.Operands(func(o Operand) {
+		if o.Field != "" {
+			daily = true
+		}
+		if o.Indicator != nil {
+			if o.Indicator.Interval() == "1day" {
+				daily = true
+			} else {
+				intraday = true
+			}
+		}
+	})
+	if intraday && daily {
+		return errMixedIntervals
+	}
+	return nil
 }
 
 func (c Condition) validate(path string) error {
@@ -155,6 +232,17 @@ func (o *Operand) validate(path string) error {
 		case "1day":
 		default:
 			return fmt.Errorf("%s.indicator.interval %q is unsupported; use 1min, 5min, 1h or 1day", path, i.Interval())
+		}
+		if _, present := i["output"]; present {
+			output := i.string("output")
+			lines := indicatorLines[i.Name()]
+			switch i.Name() {
+			case "sma", "ema", "rsi", "roc":
+				lines = []string{i.Name()}
+			}
+			if !identifier.MatchString(output) || (len(lines) > 0 && !slices.Contains(lines, output)) {
+				return fmt.Errorf("%s.indicator.output %q is invalid for %s; expected %v", path, output, i.Name(), lines)
+			}
 		}
 		for _, name := range []string{"time_period", "fast_period", "slow_period", "signal_period"} {
 			if _, ok := i[name]; ok {

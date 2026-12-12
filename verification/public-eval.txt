@@ -48,7 +48,7 @@ Stream (about 90 s)
   [PASS] S-FIELDS alerts carry ['alert_id', 'detected_at', 'rule_id', 'symbol', 'triggered_at', 'values'] (0 incomplete)
   [PASS] S-ORDER triggered_at is the tick time, not after detected_at
   [PASS] S-UNIQUE alert_id values are unique
-  [INFO] detection latency: median 49.035 s, max 49.262 s (level 5 asks for under 1 s)
+  [INFO] detection latency: median 46.293 s, max 47.495 s (level 5 asks for under 1 s)
   [PASS] S-ISOLATION another user receives none of these alerts
 
 

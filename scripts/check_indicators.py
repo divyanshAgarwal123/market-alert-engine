@@ -28,9 +28,9 @@ def main():
     user = engine + "/users/indicator-check-" + run
     results = []
     for interval, minutes in [("1min", 1), ("5min", 5), ("1h", 60)]:
+        now = dt.datetime.now(dt.timezone.utc)
+        start = now.replace(second=0, microsecond=0) - dt.timedelta(minutes=now.minute % minutes)
         def provider(endpoint, params=None):
-            now = dt.datetime.now(dt.timezone.utc)
-            start = now.replace(second=0, microsecond=0) - dt.timedelta(minutes=now.minute % minutes)
             query = {"symbol": "BTC/USD", "interval": interval, "timezone": "UTC", "outputsize": 350,
                      "end_date": (start - dt.timedelta(seconds=1)).strftime("%Y-%m-%d %H:%M:%S")}
             query.update(params or {})
@@ -48,7 +48,7 @@ def main():
             shared.intersection_update(series)
             fields = {"macd": ["macd", "macd_signal", "macd_hist"], "bbands": ["upper_band", "middle_band", "lower_band"]}.get(name, [name])
             for field in fields:
-                specs.append(({"name": name, "interval": interval, **params, "component": field}, series))
+                specs.append(({"name": name, "interval": interval, **params, "output": field}, series))
         last = max(shared)
         rows = [candles[t] for t in sorted(candles) if t <= last]
         prices = [float(r["close"]) for r in rows]
@@ -56,7 +56,7 @@ def main():
         symbol = "EVAL:PARITY:" + run.upper() + ":" + interval.upper()
         expected = {}
         for spec, series in specs:
-            field = spec["component"]
+            field = spec["output"]
             condition = {"all": [
                 {"left": {"price": {}}, "op": "gte", "right": {"value": sentinel}},
                 {"left": {"indicator": spec}, "op": "gt", "right": {"value": -1e30}},

@@ -215,3 +215,31 @@ func TestPriceCrossingIndexMatchesReference(t *testing.T) {
 		t.Fatalf("threshold index emitted %v, expected %v", have, want)
 	}
 }
+
+func TestIndicatorOutputAndCachedStudy(t *testing.T) {
+	for _, tc := range []struct {
+		output string
+		upper  bool
+	}{{"", true}, {"upper_band", true}, {"middle_band", false}} {
+		i := Indicator{"name": json.RawMessage(`"bbands"`), "interval": json.RawMessage(`"1min"`), "time_period": json.RawMessage(`2`)}
+		if tc.output != "" {
+			i["output"], _ = json.Marshal(tc.output)
+		}
+		f := Frame{Closed: []Candle{{Close: 10}, {Close: 20}}, Studies: map[string]*Study{i.Key(): {Spec: i, Result: Number{Value: -100, Valid: true}}}}
+		result := frameStudy(&f, i.Key(), i).Result
+		want := 15.0
+		if tc.upper {
+			want = 25
+		}
+		if !result.Valid || result.Value != want {
+			t.Errorf("output %q: got %+v, want %v", tc.output, result, want)
+		}
+	}
+	for _, interval := range []string{"1min", "1day"} {
+		raw := fmt.Sprintf(`{"name":"test","symbols":["ABC"],"condition":{"left":{"indicator":{"name":"macd","interval":%q,"output":"upper_band"}},"op":"gt","right":{"value":0}}}`, interval)
+		rule := fixtureRule(t, raw)
+		if err := rule.Validate(); err == nil || !strings.Contains(err.Error(), "output") {
+			t.Errorf("invalid output for %s: %v", interval, err)
+		}
+	}
+}

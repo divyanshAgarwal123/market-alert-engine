@@ -276,7 +276,7 @@ func (r *REST) DailyIndicator(ctx context.Context, symbol string, indicator aler
 	params := dailyParams(symbol)
 	for key, raw := range indicator {
 		switch key {
-		case "name", "interval", "component", "symbol", "outputsize", "apikey", "end_date", "format":
+		case "name", "interval", "component", "output", "symbol", "outputsize", "apikey", "end_date", "format":
 			continue
 		}
 		value := stringValue(raw)
@@ -297,16 +297,13 @@ func (r *REST) DailyIndicator(ctx context.Context, symbol string, indicator aler
 		return nil, err
 	}
 	out := make(map[string]alerts.Number, len(rows))
+	component := indicator.Output()
 	for _, row := range rows {
 		date := stringValue(row["datetime"])
-		component := stringValue(indicator["component"])
-		if component == "" {
-			component = indicator.Name()
-			if component == "bbands" {
-				component = "middle_band"
-			}
-		}
 		raw, exists := row[component]
+		if !exists && indicator["output"] != nil {
+			return nil, alerts.BacktestRequestError{Message: fmt.Sprintf("indicator.output %q is unavailable for %s", component, indicator.Name())}
+		}
 		if !exists && len(row) == 2 {
 			for key, candidate := range row {
 				if key != "datetime" {

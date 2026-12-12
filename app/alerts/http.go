@@ -57,6 +57,8 @@ func (api API) Routes() http.Handler {
 		})
 	}
 	serveAsset("/{$}", "index.html", "text/html; charset=utf-8")
+	serveAsset("/dm-sans.woff2", "dm-sans.woff2", "font/woff2")
+	serveAsset("/FONT-LICENSE.txt", "FONT-LICENSE.txt", "text/plain; charset=utf-8")
 	serveAsset("/builder.js", "builder.js", "text/javascript; charset=utf-8")
 	serveAsset("/crossing.js", "crossing.js", "text/javascript; charset=utf-8")
 	serveAsset("/app.js", "app.js", "text/javascript; charset=utf-8")

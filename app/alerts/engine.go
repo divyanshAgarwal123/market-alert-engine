@@ -94,7 +94,9 @@ func Open(path string) (*Engine, error) {
 				if err := json.Unmarshal(data, &rule); err != nil {
 					return err
 				}
-				if err := rule.Rule.Validate(); err != nil {
+				// Older databases may contain mixed-interval rules. Keep them
+				// visible and deletable. A backtest explains the interval conflict.
+				if err := rule.Rule.Validate(); err != nil && !errors.Is(err, errMixedIntervals) {
 					return err
 				}
 				e.index(rule)

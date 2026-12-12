@@ -51,7 +51,7 @@
       "Rule": {"type": "object", "required": ["name", "symbols", "condition"], "properties": {
         "rule_id": {"type": "string", "readOnly": true}, "name": {"type": "string"}, "symbols": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "condition": {"$ref": "#/components/schemas/Condition"}
       }},
-      "Condition": {"oneOf": [
+      "Condition": {"description":"Intraday indicators can be combined across intraday intervals. Combining one with a daily indicator or fundamental field returns 400. Price and constant operands work in both contexts.", "oneOf": [
         {"type":"object","required":["news"],"additionalProperties":false,"properties":{"news":{"type":"object","maxProperties":0,"description":"New company press release published after the watch was created"}}},
         {"type": "object", "required": ["all"], "additionalProperties": false, "properties": {"all": {"type": "array", "minItems": 1, "items": {"$ref": "#/components/schemas/Condition"}}}},
         {"type": "object", "required": ["any"], "additionalProperties": false, "properties": {"any": {"type": "array", "minItems": 1, "items": {"$ref": "#/components/schemas/Condition"}}}},
@@ -61,7 +61,7 @@
         {"type": "object", "required": ["value"], "additionalProperties": false, "properties": {"value": {"type": "number"}}},
         {"type": "object", "required": ["price"], "additionalProperties": false, "properties": {"price": {"type": "object", "maxProperties": 0}}},
         {"type": "object", "required": ["field"], "additionalProperties": false, "properties": {"field": {"type": "string", "example": "earnings.earnings.0.eps_actual"}}},
-        {"type": "object", "required": ["indicator"], "additionalProperties": false, "properties": {"indicator": {"type": "object", "required": ["name", "interval"], "properties": {"name": {"type": "string"}, "interval": {"enum": ["1min", "5min", "1h", "1day"]}, "time_period": {"type": "integer", "minimum": 1, "maximum": 1000}, "component": {"type": "string"}}}}}
+        {"type": "object", "required": ["indicator"], "additionalProperties": false, "properties": {"indicator": {"type": "object", "required": ["name", "interval"], "properties": {"name": {"type": "string"}, "interval": {"enum": ["1min", "5min", "1h", "1day"]}, "time_period": {"type": "integer", "minimum": 1, "maximum": 1000}, "output": {"type": "string", "description": "MACD uses macd (default), macd_signal or macd_hist. Bollinger Bands use upper_band (default), middle_band or lower_band."}, "component": {"type": "string", "deprecated": true}}}}}
       ]},
       "Tick": {"type": "object", "required": ["symbol", "price", "timestamp"], "properties": {"symbol": {"type": "string", "pattern": "^EVAL:.+"}, "price": {"type": "number"}, "timestamp": {"type": "string", "format": "date-time"}}},
       "Alert": {"type": "object", "required": ["alert_id", "rule_id", "symbol", "triggered_at", "detected_at", "values"], "properties": {"alert_id": {"type": "string"}, "rule_id": {"type": "string"}, "symbol": {"type": "string"}, "triggered_at": {"type": "string", "format": "date-time"}, "detected_at": {"type": "string", "format": "date-time"}, "values": {"type": "object", "additionalProperties": {"type": "number"}}}},
