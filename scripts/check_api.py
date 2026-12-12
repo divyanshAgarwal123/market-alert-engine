@@ -44,13 +44,13 @@ def main():
     try:
         for path, marker in [("/", b"Alert workspace"), ("/styles.css", b"@font-face"),
                              ("/app.js", b"refreshRules"), ("/crossing.js", b"setupCrossing"),
-                             ("/builder.js", b"setupBuilder"), ("/dm-sans.woff2", b"wOF2"),
+                             ("/builder.js", b"setupBuilder"), ("/market.js", b"setupMarket"), ("/dm-sans.woff2", b"wOF2"),
                              ("/FONT-LICENSE.txt", b"SIL OPEN FONT LICENSE")]:
             assert marker in call(path), path
         spec = call("/openapi.json")
         operations = {op["operationId"] for resource in spec["paths"].values()
                       for method, op in resource.items() if method in ("get","post","delete")}
-        assert len(operations) == 9
+        assert len(operations) == 10
         assert call("/healthz")["status"] == "ok"
         status = call("/status")
         assert isinstance(status["ticks_processed"], int) and "connected" in status["feed"]
@@ -61,6 +61,8 @@ def main():
         rid = create("Audit crossing", [symbol], price)
         assert [r["rule_id"] for r in call(root + "/rules")["rules"]] == [rid]
         assert call(root + "-other/rules")["rules"] == []
+        assert call(root + "/quotes")["quotes"] == []
+        assert call(root + "-other/quotes")["quotes"] == []
         call(root + "/rules", "POST", {"name":"Incomplete"}, 400)
         for interval in ("1min","1day"):
             invalid = {"left":{"indicator":{"name":"macd","interval":interval,"output":"wrong_line"}},
@@ -93,6 +95,9 @@ def main():
         call(root + "/alerts?since=yesterday",expected=400)
         print("PASS public ordered tick batches, atomic rejection, alert identity, trigger times and inclusive since filter")
         daily = create("Daily comparison", ["AAPL","MSFT"], price)
+        quotes = call(root + "/quotes")["quotes"]
+        assert [q["symbol"] for q in quotes] == ["AAPL","MSFT"]
+        assert all(set(q) == {"symbol","price","received_at","source_time"} for q in quotes)
         backtest = root + "/rules/" + daily + "/backtest"
         assert isinstance(call(backtest+"?days=30")["alerts"],list)
         call(backtest + "?days=0",expected=400)

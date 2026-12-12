@@ -48,9 +48,10 @@ Stream (about 90 s)
   [PASS] S-FIELDS alerts carry ['alert_id', 'detected_at', 'rule_id', 'symbol', 'triggered_at', 'values'] (0 incomplete)
   [PASS] S-ORDER triggered_at is the tick time, not after detected_at
   [PASS] S-UNIQUE alert_id values are unique
-  [INFO] detection latency: median 46.293 s, max 47.495 s (level 5 asks for under 1 s)
+  [INFO] detection latency: median 0.010 s, max 0.014 s (level 5 asks for under 1 s)
   [PASS] S-ISOLATION another user receives none of these alerts
 
+State saved to state.json. Now kill -9 the engine, start it, and run --after-restart.
 
 Summary
   reachability 1/1
@@ -64,6 +65,7 @@ Summary
   Score: 25/25 for the levels this run covers
 
 After SIGKILL and restart
+
 Reachability
   [PASS] reachable GET /users/{id}/rules returned 200
 

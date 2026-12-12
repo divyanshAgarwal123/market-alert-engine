@@ -12,8 +12,9 @@ import (
 const historyLimit = 1200
 
 type Candle struct {
-	Time  time.Time `json:"time"`
-	Close float64   `json:"close"`
+	LastTick time.Time `json:"last_tick,omitempty"`
+	Time     time.Time `json:"time"`
+	Close    float64   `json:"close"`
 }
 
 type Frame struct {
@@ -189,7 +190,11 @@ func (s *State) advance(tick Tick, byFrame map[string]map[string]Indicator) (Sna
 				delete(frame.Studies, key)
 			}
 		}
-		bucket := tick.Timestamp.UTC().Truncate(frameDuration(interval))
+		sourceTime := tick.Timestamp
+		if !tick.SourceTime.IsZero() {
+			sourceTime = tick.SourceTime
+		}
+		bucket := sourceTime.UTC().Truncate(frameDuration(interval))
 		if !frame.Open.Time.IsZero() && bucket.After(frame.Open.Time) {
 			if len(frame.Closed) == historyLimit {
 				frame.Closed = slices.Clone(frame.Closed[1:])
@@ -199,7 +204,7 @@ func (s *State) advance(tick Tick, byFrame map[string]map[string]Indicator) (Sna
 				study.step(frame.Open.Close)
 			}
 		}
-		frame.Open = Candle{bucket, *tick.Price}
+		frame.Open = Candle{Time: bucket, Close: *tick.Price, LastTick: sourceTime}
 		for key, study := range frame.Studies {
 			after.Inputs[key] = study.Result
 		}
@@ -257,4 +262,33 @@ func (e *Engine) Warmup(symbol, interval string, candles []Candle) error {
 	}
 	e.states[symbol] = state
 	return nil
+}
+
+// Corrections update retained closes and derived studies without changing the
+// latest quote or producing retroactive alerts. Empty intervals remain empty.
+func (s *State) correctCandle(tick Tick) {
+	for interval, frame := range s.Frames {
+		duration := frameDuration(interval)
+		bucket := tick.SourceTime.Truncate(duration)
+		changed := false
+		for i := range frame.Closed {
+			candle := &frame.Closed[i]
+			last := candle.LastTick
+			if last.IsZero() {
+				last = candle.Time.Add(duration - time.Minute)
+			}
+			if candle.Time.Equal(bucket) && last.Truncate(time.Minute).Equal(tick.SourceTime.Truncate(time.Minute)) {
+				candle.Close = *tick.Price
+				changed = true
+				break
+			}
+		}
+		if changed {
+			specs := frame.Studies
+			frame.Studies = nil
+			for key, study := range specs {
+				frameStudy(frame, key, study.Spec)
+			}
+		}
+	}
 }

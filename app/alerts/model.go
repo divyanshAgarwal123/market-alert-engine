@@ -366,9 +366,10 @@ func (c Condition) values(snapshot Snapshot) map[string]float64 {
 }
 
 type Tick struct {
-	Symbol    string    `json:"symbol"`
-	Price     *float64  `json:"price"`
-	Timestamp time.Time `json:"timestamp"`
+	SourceTime time.Time `json:"-"` // Vendor candle minute. Eval input uses Timestamp for both clocks.
+	Symbol     string    `json:"symbol"`
+	Price      *float64  `json:"price"`
+	Timestamp  time.Time `json:"timestamp"`
 }
 
 type Alert struct {

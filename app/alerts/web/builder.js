@@ -30,7 +30,7 @@ function numberInput(value, integer = false) {
   el.value = value;
   return el;
 }
-function comparison(metricName = "price", operator = "crosses_above", value = 95000) {
+function comparison(metricName = "price", operator = "crosses_above", value = 95000, spec = {}) {
   const node = document.createElement("div");
   node.className = "clause";
   const metric = select(metrics, metricName);
@@ -57,6 +57,9 @@ function comparison(metricName = "price", operator = "crosses_above", value = 95
   }
   metric.addEventListener("change", toggleStudy);
   toggleStudy();
+  if(spec.interval) interval.value=spec.interval;
+  if(spec.time_period) period.value=spec.time_period;
+  if(spec.output ?? spec.component) line.value=spec.output ?? spec.component;
   const pair = document.createElement("div");
   pair.className = "pair";
   pair.append(field("Comparison", op), field("Threshold", threshold));
@@ -70,10 +73,10 @@ function comparison(metricName = "price", operator = "crosses_above", value = 95
   }};
 }
 
-function group(initial = [comparison()]) {
+function group(initial = [comparison()], join = "all") {
   const node = document.createElement("div");
   node.className = "group";
-  const match = select({all:"All conditions (AND)", any:"Any condition (OR)"}, "all");
+  const match = select({all:"All conditions (AND)", any:"Any condition (OR)"}, join);
   const list = document.createElement("div");
   const children = [];
   const removeButtons = [];
@@ -107,6 +110,20 @@ function group(initial = [comparison()]) {
   }};
 }
 
+function visualCondition(condition) {
+  const children=condition.all ?? condition.any;
+  if(children) {
+    const nodes=children.map(visualCondition);
+    return nodes.every(Boolean) ? group(nodes,condition.any ? "any" : "all") : null;
+  }
+  if(!condition.left || !condition.right || !("value" in condition.right)) return null;
+  const indicator=condition.left.indicator;
+  if(indicator && Object.keys(indicator).some(k=>!["name","interval","time_period","output","component"].includes(k))) return null;
+  if(!condition.left.price && !indicator) return null;
+  if(indicator && (!metrics[indicator.name] || !["1min","5min","1h","1day"].includes(indicator.interval))) return null;
+  return comparison(indicator?.name ?? "price",condition.op,condition.right.value,indicator ?? {});
+}
+
 export function setupBuilder() {
   const mode = byId("mode");
   const json = byId("condition");
@@ -131,5 +148,20 @@ export function setupBuilder() {
     byId("symbols").value = "BTC/USD";
     byId("name").value = "BTC breakout with low RSI";
   });
-  return () => mode.value === "json" ? JSON.parse(json.value) : mode.value === "news" ? {news:{}} : root.read();
+  return {
+    read: () => mode.value === "json" ? JSON.parse(json.value) : mode.value === "news" ? {news:{}} : root.read(),
+    load(rule, preserveDefinition=false) {
+      const visual=preserveDefinition ? null : visualCondition(rule.condition);
+      if(visual) {
+        root=visual.node.className==="group" ? visual : group([visual]);
+        byId("builder").replaceChildren(root.node);
+      }
+      mode.value=rule.condition.news ? "news" : visual ? "visual" : "json";
+      jsonEdited=mode.value === "json";
+      json.value=JSON.stringify(rule.condition,null,2);
+      mode.dispatchEvent(new Event("change"));
+      byId("name").value=rule.name;
+      byId("symbols").value=rule.symbols.join(", ");
+    }
+  };
 }

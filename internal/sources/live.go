@@ -224,6 +224,7 @@ func (l *Live) read(ctx context.Context, conn *websocket.Conn, ticks chan<- aler
 		var message incoming
 		readCtx, cancel := context.WithTimeout(ctx, 26*time.Second)
 		messageType, data, err := conn.Read(readCtx)
+		received := time.Now().UTC().Truncate(time.Microsecond)
 		cancel()
 		if err != nil {
 			result <- errors.New("WebSocket read ended")
@@ -239,8 +240,8 @@ func (l *Live) read(ctx context.Context, conn *websocket.Conn, ticks chan<- aler
 		}
 		seconds := int64(message.Timestamp)
 		nanos := int64((message.Timestamp - float64(seconds)) * 1e9)
-		t := alerts.Tick{Symbol: symbol, Price: &price.Value, Timestamp: time.Unix(seconds, nanos).UTC()}
-		l.SourceAge.Store(time.Since(t.Timestamp).Milliseconds())
+		t := alerts.Tick{Symbol: symbol, Price: &price.Value, Timestamp: received, SourceTime: time.Unix(seconds, nanos).UTC()}
+		l.SourceAge.Store(received.Sub(t.SourceTime).Milliseconds())
 		select {
 		case ticks <- t:
 		case <-ctx.Done():

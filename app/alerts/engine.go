@@ -31,10 +31,11 @@ const maxRules = 100_000
 const maxSymbols = 20_000
 
 type State struct {
-	Time   time.Time         `json:"time"`
-	Price  float64           `json:"price"`
-	Active map[string]bool   `json:"active,omitempty"`
-	Frames map[string]*Frame `json:"frames,omitempty"`
+	SourceTime time.Time         `json:"source_time,omitempty"`
+	Time       time.Time         `json:"time"`
+	Price      float64           `json:"price"`
+	Active     map[string]bool   `json:"active,omitempty"`
+	Frames     map[string]*Frame `json:"frames,omitempty"`
 }
 
 func (s State) clone() State {
@@ -366,7 +367,20 @@ func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error
 		if tick.Timestamp.Before(state.Time) {
 			continue
 		}
-		pending = state.evaluateTick(tick, e.bySymbol[tick.Symbol], pending)
+		sourceTime := tick.Timestamp
+		if !tick.SourceTime.IsZero() {
+			sourceTime = tick.SourceTime
+		}
+		previousSource := state.SourceTime
+		if previousSource.IsZero() {
+			previousSource = state.Time
+		}
+		if !tick.SourceTime.IsZero() && sourceTime.Truncate(time.Minute).Before(previousSource.Truncate(time.Minute)) {
+			state.correctCandle(tick)
+		} else {
+			pending = state.evaluateTick(tick, e.bySymbol[tick.Symbol], pending)
+			state.SourceTime = sourceTime
+		}
 		changed[tick.Symbol] = state
 		accepted++
 	}

@@ -2,9 +2,9 @@
 
 A Go service that watches a trader’s rules against Twelve Data quotes. Each false-to-true transition produces one durable alert per rule and symbol. The dashboard shows the triggering price and time, active rules and a 30-trading-day comparison across watched symbols.
 
-[Open the hackathon dashboard](https://partial-pdf-dude-retreat.trycloudflare.com/) · [Machine-readable API](app/alerts/web/openapi.json) · [Official backend challenge](https://github.com/twelvedata/hackathon-backend)
+[Open the hackathon dashboard](https://senate-search-financing-secrets.trycloudflare.com/) · [Public API base](https://f1a6-2405-201-4018-c8ad-e499-e01b-d923-255.ngrok-free.app/) · [Machine-readable API](app/alerts/web/openapi.json) · [Official backend challenge](https://github.com/twelvedata/hackathon-backend)
 
-The event preview runs through a temporary HTTPS tunnel to a host with a persistent Docker volume. Its availability depends on the host and tunnel. A fresh browser gets its own trader namespace. The challenge API uses user IDs in paths and does not authenticate trader accounts. Use demo data.
+Both HTTPS endpoints serve the same Go process and persistent Docker volume. The tunnel agents relaunch at login and on failure. Availability requires this Mac, its network and Docker to stay online. A new quick tunnel can change the dashboard address. A fresh browser gets its own trader namespace. The challenge API uses user IDs in paths and does not authenticate trader accounts. Use demo data.
 
 ## Run
 
@@ -25,17 +25,19 @@ docker run -d --name market-alerts --restart unless-stopped \
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-Run one writer per database file. Place a TLS reverse proxy in front of port 8080 for remote access. `/status` exposes received tick and alert counts, REST requests, throttling, the event age when the latest quote arrived and the latest database batch commit duration. Process counters reset on restart. Rules, alert history and evaluation state persist.
+Run one writer per database file. Place a TLS reverse proxy in front of port 8080 for remote access. `/status` exposes received tick and alert counts, REST requests, throttling, the age of the provider’s candle timestamp when its latest quote arrived and the latest database batch commit duration. Process counters reset on restart. Rules, alert history and evaluation state persist.
 
 ## Try the dashboard
 
 Choose **Create rule** to open the editor. The BTC + RSI example combines a price crossing with a five-minute indicator. **+ Condition** adds a comparison and **+ Group** nests AND/OR conditions. **Activate rule** starts the watch. Active rules, recent alerts and measured engine throughput are visible together on the workspace.
 
-**Play replay** walks through five synthetic prices. Select a chart point or numbered tick to inspect its receipt. Changing the threshold only updates the isolated preview. **Test in my inbox** creates a practice rule and sends the five prices to its own evaluation symbol through the real API. Repeating the same threshold reuses the rule. The practice feed is labeled in the inbox.
+**Live prices** shows the symbols covered by your streaming rules. The chart plots quotes sampled while this workspace is open. Choose a rule preset for a price crossing, daily RSI, earnings surprise or company release. Search by symbol or rule name, filter market and practice activity, and duplicate a rule to edit a copy. Open any alert’s receipt for its condition, measured values and timestamps.
+
+**Crossing replay → Play replay** walks through five synthetic prices. Select a chart point or numbered tick to inspect its receipt. Changing the threshold only updates the isolated preview. **Test in my inbox** creates a practice rule and sends the five prices to its own evaluation symbol through the real API. Repeating the same threshold reuses the rule. The practice feed is labeled in the inbox.
 
 The visual editor supports price, SMA, EMA, RSI, ROC, MACD and Bollinger Bands. For MACD or Bollinger Bands, choose an output line. Use **Condition JSON** for a fundamental or an indicator-to-indicator comparison. Use **Company news release** to watch new announcements. Daily-compatible rules have a **Backtest** action.
 
-![Relay with a practice crossing, its rule and two delivered alerts](verification/dashboard.png)
+![Relay watchlist, active rules and alert inbox](verification/dashboard.png)
 
 ## Try a crossing
 
@@ -55,8 +57,8 @@ A fresh demo database returns three accepted ticks and one alert at 12:00:01 UTC
 
 - **Tick lookup.** A symbol index points to its stream rules. Identical predicates share an evaluation across traders. For simple price crossings, two binary searches find the thresholds crossed between the previous and current price. Nested conditions run only for the changed symbol. Each trader’s rule keeps its own armed state.
 - **Delivery and recovery.** Real WebSocket prices and `EVAL:` ticks enter the same evaluator. It validates the complete batch, stages state and writes alerts, armed rules, current prices and candle state in one bbolt transaction. Readers can see the alerts as soon as the request succeeds. The client reconnects and resubscribes from persisted rules on startup.
-- **Candles and indicators.** A subsequent tick opens the next time bucket and closes the previous candle. Stream SMA, EMA, RSI, MACD, Bollinger Bands and ROC update on closed prices. Real symbols warm up from historical bars. Eval symbols advance entirely on supplied timestamps. The service retains at most 1,200 closed candles per active frame.
-- **Daily data.** Backtests fetch daily prices and parameterized indicator series from Twelve Data, filter closed days, and take the last N available candles for each symbol. A prior price supplies the baseline for a crossing on day one. Fundamental operands traverse arbitrary numeric object or array paths. A missing value makes a comparison false. Daily cutoffs use the previous UTC calendar date.
+- **Candles and indicators.** A subsequent tick opens the next time bucket and closes the previous candle. Stream SMA, EMA, RSI, MACD, Bollinger Bands and ROC update on closed prices. Real symbols warm up from historical bars. Live alerts use arrival at the WebSocket for `triggered_at`. The provider timestamp selects the candle. An older-minute correction to a retained closing price rebuilds the affected studies without sending a retroactive alert or changing the latest quote. Empty intervals produce no bars. Eval symbols use the supplied timestamp for both the event and the candle. The service retains at most 1,200 closed candles per active frame.
+- **Daily data.** Backtests fetch daily prices and parameterized indicator series from Twelve Data, filter closed days, and take the last N available candles for each symbol. A prior price supplies the baseline for a crossing on day one. Fundamental operands traverse arbitrary numeric object or array paths. A missing value makes a comparison false. Daily cutoffs use the previous UTC calendar date. Daily-only rules are evaluated on backtest requests. Live inbox delivery currently covers streaming predicates and company releases.
 - **Credits.** A process-wide limiter counts network attempts against 610 REST credits per UTC minute under the event’s accounting. Concurrent identical queries share one upstream request. Daily candles and indicators share a date-keyed cache, fundamentals cache for 24 hours and press releases for one minute. A provider 429 pauses the shared limiter until the next minute.
 - **News.** A rule with `{"condition":{"news":{}}}`, a name and symbols polls Twelve Data’s company press releases. Each publication ID, symbol and rule receipt is saved alongside its alert. Existing headlines and repeat polls produce no new notification. The worker reads the provider’s latest page on each poll.
 

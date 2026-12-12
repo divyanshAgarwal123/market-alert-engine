@@ -29,6 +29,10 @@
       "parameters": [{"$ref": "#/components/parameters/User"}, {"$ref": "#/components/parameters/Rule"}],
       "delete": {"operationId": "deleteRule", "responses": {"204": {"description": "Deleted"}, "404": {"description": "No such rule in this user namespace"}}}
     },
+    "/users/{user_id}/quotes": {
+      "parameters": [{"$ref": "#/components/parameters/User"}],
+      "get": {"operationId": "listWatchedQuotes", "summary": "Latest observed quote for each symbol in this user's live rules", "responses": {"200": {"description": "Quotes sorted by symbol; price and times are null while awaiting the first event", "content": {"application/json": {"schema": {"type": "object", "properties": {"quotes": {"type": "array", "items": {"$ref": "#/components/schemas/Quote"}}}}}}}}}
+    },
     "/users/{user_id}/alerts": {
       "parameters": [{"$ref": "#/components/parameters/User"}],
       "get": {"operationId": "listAlerts", "parameters": [{"name": "since", "in": "query", "description": "Include alerts detected at or after this time.", "schema": {"type": "string", "format": "date-time"}}], "responses": {"200": {"description": "Alerts ordered by detection time", "content": {"application/json": {"schema": {"type": "object", "properties": {"alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}}}
@@ -63,6 +67,7 @@
         {"type": "object", "required": ["field"], "additionalProperties": false, "properties": {"field": {"type": "string", "example": "earnings.earnings.0.eps_actual"}}},
         {"type": "object", "required": ["indicator"], "additionalProperties": false, "properties": {"indicator": {"type": "object", "required": ["name", "interval"], "properties": {"name": {"type": "string"}, "interval": {"enum": ["1min", "5min", "1h", "1day"]}, "time_period": {"type": "integer", "minimum": 1, "maximum": 1000}, "output": {"type": "string", "description": "MACD uses macd (default), macd_signal or macd_hist. Bollinger Bands use upper_band (default), middle_band or lower_band."}, "component": {"type": "string", "deprecated": true}}}}}
       ]},
+      "Quote": {"type":"object","required":["symbol","price","received_at","source_time"],"properties":{"symbol":{"type":"string"},"price":{"type":["number","null"]},"received_at":{"type":["string","null"],"format":"date-time"},"source_time":{"type":["string","null"],"format":"date-time"}}},
       "Tick": {"type": "object", "required": ["symbol", "price", "timestamp"], "properties": {"symbol": {"type": "string", "pattern": "^EVAL:.+"}, "price": {"type": "number"}, "timestamp": {"type": "string", "format": "date-time"}}},
       "Alert": {"type": "object", "required": ["alert_id", "rule_id", "symbol", "triggered_at", "detected_at", "values"], "properties": {"alert_id": {"type": "string"}, "rule_id": {"type": "string"}, "symbol": {"type": "string"}, "triggered_at": {"type": "string", "format": "date-time"}, "detected_at": {"type": "string", "format": "date-time"}, "values": {"type": "object", "additionalProperties": {"type": "number"}}}},
       "BacktestAlert": {"type": "object", "required": ["symbol", "triggered_at", "values"], "properties": {"symbol": {"type": "string"}, "triggered_at": {"type": "string", "format": "date"}, "values": {"type": "object", "additionalProperties": {"type": "number"}}}}

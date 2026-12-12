@@ -243,3 +243,84 @@ func TestIndicatorOutputAndCachedStudy(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveArrivalTimeAndClosedCandleCorrection(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "live.db")
+	engine, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	rule := fixtureRule(t, `{"name":"SMA","symbols":["BTC/USD"],"condition":{"left":{"indicator":{"name":"sma","interval":"1min","time_period":2}},"op":"gt","right":{"value":105}}}`)
+	if _, err := engine.Create("live", rule); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Truncate(time.Minute).Add(-4 * time.Minute)
+	tick := func(minute, second int, p float64) Tick {
+		return Tick{Symbol: "BTC/USD", Price: &p, SourceTime: start.Add(time.Duration(minute) * time.Minute), Timestamp: start.Add(time.Duration(minute)*time.Minute + time.Duration(second)*time.Second)}
+	}
+	batch := []Tick{tick(0, 20, 100), tick(1, 20, 120), tick(2, 20, 80)}
+	if _, err := engine.Apply(context.Background(), batch, false); err != nil {
+		t.Fatal(err)
+	}
+	events, _ := engine.Alerts("live", time.Time{})
+	if len(events) != 1 || !events[0].TriggeredAt.Equal(batch[2].Timestamp) {
+		t.Fatalf("arrival timestamp not preserved: %+v", events)
+	}
+	correction := tick(1, 100, 90)
+	if _, err := engine.Apply(context.Background(), []Tick{correction}, false); err != nil {
+		t.Fatal(err)
+	}
+	state := engine.states["BTC/USD"]
+	if state.Price != 80 || state.Frames["1min"].Closed[1].Close != 90 {
+		t.Fatalf("correction changed latest quote or missed historical close: %+v", state)
+	}
+	if err := engine.Close(); err != nil {
+		t.Fatal(err)
+	}
+	engine, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := engine.Apply(context.Background(), []Tick{tick(2, 45, 80), tick(3, 5, 100)}, false); err != nil {
+		t.Fatal(err)
+	}
+	events, _ = engine.Alerts("live", time.Time{})
+	if len(events) != 1 {
+		t.Fatalf("correction or restart emitted another alert: %+v", events)
+	}
+	frame := engine.states["BTC/USD"].Frames["1min"]
+	for _, study := range frame.Studies {
+		if study.Result.Value != 85 {
+			t.Fatalf("corrected SMA got %v", study.Result)
+		}
+	}
+}
+
+func TestIndicatorCrossingLastsOnlyOnClosingTick(t *testing.T) {
+	engine, err := Open(filepath.Join(t.TempDir(), "cross.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = engine.Close() }()
+	rule := fixtureRule(t, `{"name":"cross","symbols":["EVAL:ONE"],"condition":{"all":[{"left":{"indicator":{"name":"sma","interval":"1min","time_period":2}},"op":"crosses_above","right":{"value":100}},{"left":{"price":{}},"op":"gt","right":{"value":0}}]}}`)
+	if _, err := engine.Create("test", rule); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Minute)
+	ticks := []Tick{}
+	for _, sample := range []struct {
+		second int
+		price  float64
+	}{{0, 90}, {60, 90}, {120, 120}, {180, 130}, {181, 140}, {182, 150}} {
+		p := sample.price
+		ticks = append(ticks, Tick{Symbol: "EVAL:ONE", Price: &p, Timestamp: start.Add(time.Duration(sample.second) * time.Second)})
+	}
+	if _, err := engine.Apply(context.Background(), ticks, true); err != nil {
+		t.Fatal(err)
+	}
+	events, _ := engine.Alerts("test", time.Time{})
+	if len(events) != 1 || !events[0].TriggeredAt.Equal(ticks[3].Timestamp) {
+		t.Fatalf("crossing repeated: %+v", events)
+	}
+}

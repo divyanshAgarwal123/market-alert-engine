@@ -41,6 +41,9 @@ func (api API) Routes() http.Handler {
 		jsonResponse(w, 200, map[string][]Rule{"rules": api.Engine.Rules(user)})
 	}))
 	mux.HandleFunc("DELETE /users/{user}/rules/{rule}", withUser(api.remove))
+	mux.HandleFunc("GET /users/{user}/quotes", withUser(func(w http.ResponseWriter, _ *http.Request, user string) {
+		jsonResponse(w, 200, map[string][]Quote{"quotes": api.Engine.Quotes(user)})
+	}))
 	mux.HandleFunc("GET /users/{user}/alerts", withUser(api.history))
 	mux.HandleFunc("GET /users/{user}/rules/{rule}/backtest", withUser(api.backtest))
 	mux.HandleFunc("POST /eval/ticks", api.replay)
@@ -59,6 +62,7 @@ func (api API) Routes() http.Handler {
 	serveAsset("/{$}", "index.html", "text/html; charset=utf-8")
 	serveAsset("/dm-sans.woff2", "dm-sans.woff2", "font/woff2")
 	serveAsset("/FONT-LICENSE.txt", "FONT-LICENSE.txt", "text/plain; charset=utf-8")
+	serveAsset("/market.js", "market.js", "text/javascript; charset=utf-8")
 	serveAsset("/builder.js", "builder.js", "text/javascript; charset=utf-8")
 	serveAsset("/crossing.js", "crossing.js", "text/javascript; charset=utf-8")
 	serveAsset("/app.js", "app.js", "text/javascript; charset=utf-8")

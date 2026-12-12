@@ -1,5 +1,6 @@
 import {setupBuilder} from "/builder.js";
 import {setupCrossing} from "/crossing.js";
+import {setupMarket} from "/market.js";
 const $ = id => document.getElementById(id);
 let trader = localStorage.getItem("market-alerts-trader");
 if (!trader) {
@@ -20,7 +21,7 @@ function element(tag, text, className) {
 function operandText(operand) {
   if ("value" in operand) return number.format(operand.value);
   if ("price" in operand) return "price";
-  if ("field" in operand) return operand.field;
+  if ("field" in operand) return ({"earnings.earnings.0.surprise_prc":"Earnings surprise (%)","earnings.earnings.0.eps_actual":"Actual EPS","statistics.valuations_metrics.trailing_pe":"Trailing P/E"})[operand.field] ?? operand.field;
   const indicator = operand.indicator;
   const line=indicator.output ?? indicator.component;
   return indicator.name.toUpperCase() + "(" + [line,indicator.time_period,indicator.interval].filter(Boolean).join(", ") + ")";
@@ -46,7 +47,9 @@ function message(node, text, error = false) {
   node.classList.toggle("error", error);
 }
 
-const readRule = setupBuilder();
+const builder = setupBuilder();
+const updateMarket=setupMarket();
+let latestQuotes=[];
 setupCrossing(runPractice);
 const editor = $("editor");
 function openEditor() {
@@ -56,6 +59,34 @@ function openEditor() {
 }
 $("new-rule").addEventListener("click",openEditor);
 $("manage-create").addEventListener("click",openEditor);
+$("watch-market").addEventListener("click",()=>loadTemplate("price"));
+$("close-receipt").addEventListener("click",()=>$("receipt").close());
+function showView(replay) {
+  $("sample").hidden=!replay;$("market").hidden=replay;
+  document.querySelector(".starters").hidden=replay;
+  $("show-market").setAttribute("aria-pressed",String(!replay));
+  $("show-replay").setAttribute("aria-pressed",String(replay));
+}
+$("show-market").addEventListener("click",()=>showView(false));
+$("show-replay").addEventListener("click",()=>showView(true));
+function loadTemplate(kind) {
+  const current=latestQuotes.find(q=>q.symbol==="BTC/USD")?.price;
+  const templates={
+    price:{name:"BTC price crossing",symbols:["BTC/USD"],condition:{left:{price:{}},op:"crosses_above",right:{value:current ? Number((current*1.001).toPrecision(7)) : 95000}}},
+    rsi:{name:"AAPL daily RSI below 30",symbols:["AAPL"],condition:{left:{indicator:{name:"rsi",interval:"1day",time_period:14}},op:"lt",right:{value:30}}},
+    earnings:{name:"AAPL earnings surprise above 5%",symbols:["AAPL"],condition:{left:{field:"earnings.earnings.0.surprise_prc"},op:"gt",right:{value:5}}},
+    news:{name:"AAPL company releases",symbols:["AAPL"],condition:{news:{}}}
+  };
+  builder.load(templates[kind]);openEditor();
+}
+document.querySelectorAll("[data-template]").forEach(button=>button.addEventListener("click",()=>loadTemplate(button.dataset.template)));
+$("workspace-search").addEventListener("input",()=>{renderRules();renderInbox(true);});
+$("feed-filter").addEventListener("change",()=>{renderRules();renderInbox(true);});
+function matches(symbols,text) {
+  const mode=$("feed-filter").value;
+  const practice=symbols.every(symbol=>symbol.startsWith("EVAL:"));
+  return (mode==="all" || (mode==="practice")===practice) && text.toLowerCase().includes($("workspace-search").value.trim().toLowerCase());
+}
 $("cancel-rule").addEventListener("click",()=>editor.close());
 $("close-history").addEventListener("click",()=>$("replay-panel").close());
 
@@ -93,7 +124,7 @@ $("rule-form").addEventListener("submit", async event => {
   if(submit.disabled) return;
   submit.disabled=true;
   try {
-    const selected = readRule();
+    const selected = builder.read();
     const symbols = $("symbols").value.split(",").map(value => value.trim()).filter(Boolean);
     await createRule({name:$("name").value,symbols,condition:selected});
     message($("workspace-status"), "Activated "+$("name").value+".");
@@ -110,8 +141,14 @@ async function refreshRules() {
   const {rules} = await request(root + "/rules");
   rulesById = new Map(rules.map(rule => [rule.rule_id, rule]));
   $("rule-count").textContent = number.format(rules.length);
-  $("rules").replaceChildren(...rules.map(ruleRow));
-  if (!rules.length) $("rules").append(emptyState("No rules yet","Create a rule for a market symbol, or try the sample in your inbox."));
+  renderRules();
+  renderInbox(true);
+}
+function renderRules() {
+  const all=Array.from(rulesById.values());
+  const filtered=all.filter(rule=>matches(rule.symbols,rule.name+" "+rule.symbols.join(" ")+" "+describeRule(rule.condition)));
+  $("rules").replaceChildren(...filtered.map(ruleRow));
+  if (!filtered.length) $("rules").append(emptyState(all.length ? "No matching rules" : "No rules yet",all.length ? "Try another search or activity filter." : "Choose a starter rule or create your own conditions."));
 }
 
 function supportsDaily(condition) {
@@ -134,7 +171,10 @@ function ruleRow(rule) {
     catch (error) { message($("workspace-status"),error.message,true); }
   });
   if (supportsDaily(rule.condition) && rule.symbols.every(symbol => !symbol.startsWith("EVAL:"))) actions.append(backtest);
-  actions.append(remove);
+  const duplicate=element("button","Duplicate");
+  duplicate.setAttribute("aria-label","Duplicate "+rule.name);
+  duplicate.addEventListener("click",()=>{builder.load({...rule,name:"Copy of "+rule.name},true);openEditor();});
+  actions.append(duplicate,remove);
   row.append(info,actions);
   return row;
 }
@@ -206,16 +246,23 @@ function updateFlow(status) {
 }
 new ResizeObserver(drawFlow).observe(flow);
 let lastSignature = null;
+let cachedAlerts=[];
 async function refreshInbox() {
   const recent = new Date(Date.now()-7*24*3600*1000).toISOString();
-  const [{alerts},status] = await Promise.all([request(root+"/alerts?since="+encodeURIComponent(recent)),request("/status")]);
+  const [{alerts},status,{quotes}] = await Promise.all([request(root+"/alerts?since="+encodeURIComponent(recent)),request("/status"),request(root+"/quotes")]);
+  latestQuotes=quotes;updateMarket(quotes);
   $("feed-status").textContent = status.feed?.connected ? "Feed connected" : status.feed?.configured ? "Awaiting feed" : "Feed offline";
   $("feed-status").dataset.online=String(Boolean(status.feed?.connected));
   $("feed-count").textContent=number.format(status.ticks_processed);
   updateFlow(status);
   $("alert-count").textContent=number.format(alerts.length);
+  cachedAlerts=alerts;
+  renderInbox();
+}
+function renderInbox(force=false) {
+  const alerts=cachedAlerts.filter(alert=>matches([alert.symbol],alert.symbol+" "+(rulesById.get(alert.rule_id)?.name??"")+" "+(alert.news?.title??"")));
   const signature = alerts.map(alert => alert.alert_id).join(",");
-  if (signature === lastSignature) return;
+  if (!force && signature === lastSignature) return;
   lastSignature = signature;
   const inbox = $("inbox");
   inbox.replaceChildren(...alerts.toReversed().slice(0,50).map(alert => {
@@ -224,10 +271,35 @@ async function refreshInbox() {
     const seenPrice = alert.values?.price;
     const description = (rulesById.get(alert.rule_id)?.name ?? alert.symbol) + (seenPrice === undefined ? "" : " · " + number.format(seenPrice));
     data.append(element("strong",alert.news?.title ?? description),element("p",symbolLabel(alert.symbol) + " · " + new Date(alert.triggered_at).toLocaleString(),"detail numeric"));
-    row.append(data);
+    const open=element("button",undefined,"alert-open");
+    open.append(data,element("span","View receipt ↗","detail"));
+    open.addEventListener("click",()=>openReceipt(alert));
+    row.append(open);
     return row;
   }));
-  if (!alerts.length) inbox.append(emptyState("No alerts in the last 7 days","An alert appears here when a rule fires. Test the replay to see one."));
+  if (!alerts.length) inbox.append(emptyState(cachedAlerts.length ? "No matching alerts" : "No alerts in the last 7 days",cachedAlerts.length ? "Try another search or activity filter." : "An alert appears when a rule fires. Try the crossing replay to see one."));
+}
+
+function openReceipt(alert) {
+  $("receipt-title").textContent=rulesById.get(alert.rule_id)?.name ?? alert.symbol;
+  const body=$("receipt-body"), fields=element("dl");
+  const add=(key,value)=>fields.append(element("dt",key),element("dd",value,"numeric"));
+  add("Symbol",symbolLabel(alert.symbol));
+  const rule=rulesById.get(alert.rule_id);
+  if(rule) add("Condition",describeRule(rule.condition));
+  add("Triggered",alert.triggered_at);add("Detected",alert.detected_at);
+  const latency=Date.parse(alert.detected_at)-Date.parse(alert.triggered_at);
+  add(alert.symbol.startsWith("EVAL:") ? "Replay timestamp → detection" : alert.news ? "Publication → detection" : "Arrival → detection",number.format(latency)+" ms");
+  add("Alert ID",alert.alert_id);add("Rule ID",alert.rule_id);
+  for(const [key,value] of Object.entries(alert.values ?? {})) {
+    let label=key;
+    try {label=operandText({indicator:JSON.parse(key)});} catch { /* Price and field keys are already readable. */ }
+    add(label,number.format(value));
+  }
+  body.replaceChildren(fields);
+  if(alert.news) body.append(element("p",alert.news.title));
+  body.append(element("p",alert.symbol.startsWith("EVAL:") ? "Practice receipts preserve the submitted event time. This replay gap is not a live-feed latency measurement." : alert.news ? "News receipts use the publication time supplied by the provider." : "For live prices, timing starts when the WebSocket event arrives. The provider’s candle timestamp is used separately for indicator calculation.","latency-note"));
+  $("receipt").showModal();
 }
 
 async function refresh() {

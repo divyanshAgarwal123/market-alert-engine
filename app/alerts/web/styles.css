@@ -71,3 +71,24 @@ h1{letter-spacing:-.047em}.scope h2{letter-spacing:-.04em}
 .list-item>div:first-child{min-width:0}.actions{flex:0 0 auto;justify-content:flex-end}.actions button,.page-title .primary{white-space:nowrap}
 @media(max-width:850px){.ledger .list-item:has(.actions){flex-direction:column;gap:.45rem}.actions{justify-content:flex-start}}
 @media(max-width:680px){.page-title{align-items:center;gap:.5rem}.page-title h1{font-size:clamp(1.7rem,6.8vw,2.35rem);letter-spacing:-.04em}.scope h2{font-size:clamp(1.58rem,6vw,1.95rem)}}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.workspace-tools{display:flex;gap:.65rem;align-items:center;margin:0 0 1rem}.view-switch{display:flex;background:#e7ebf3;padding:3px;border-radius:9px;gap:2px}
+.view-switch button{border:0;background:transparent;color:var(--sub);font-size:.8rem}.view-switch [aria-pressed=true]{color:var(--ink);background:#fff;box-shadow:0 1px 4px #1c305522}
+.search-box{margin-left:auto;max-width:250px}.search-box input,.filter-box select{font-size:.8rem;padding:.5rem;background:white}.filter-box{max-width:155px}
+.chart-column{min-width:0;display:grid;gap:1rem}#market{border:1px solid var(--line);border-radius:15px;overflow:hidden;background:white}#market .scope{min-height:365px}
+#market-empty{max-width:360px;padding:3.3rem 0 2.2rem}#market-empty h3{font-size:1.5rem;font-weight:500}#market-empty p{color:#c5d3ef;margin:.7rem 0 1.2rem;font-size:.9rem}
+#market-symbol{width:auto;max-width:130px;background:#263657;border-color:#5c6c89;color:white;font-size:.8rem}.quote-head{display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap;margin:1.15rem 0 .3rem}.quote-head strong{font-size:2rem;font-weight:550;font-variant-numeric:tabular-nums;letter-spacing:-.035em}.quote-head span,.quote-foot{color:#c5d3ef;font-size:.72rem}
+#market-trace{width:100%;height:190px;display:block}.quote-foot{display:flex;justify-content:space-between;gap:.5rem;margin-top:.55rem}#watchlist{display:flex;gap:.4rem;padding:.7rem;flex-wrap:wrap}#watchlist:empty{display:none}#watchlist button{display:grid;text-align:left;gap:.2rem;flex:1;font-size:.76rem;min-width:100px}#watchlist span{font-variant-numeric:tabular-nums;color:var(--sub)}
+.starters{padding:.5rem .15rem}.starters>span{color:var(--sub);font-size:.78rem}.starters>div{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}.starters button{font-size:.76rem;font-weight:550}
+#receipt-body dl{display:grid;grid-template-columns:135px 1fr;gap:.55rem;font-size:.85rem}#receipt-body dt{color:var(--sub)}#receipt-body dd{margin:0;overflow-wrap:anywhere}#receipt-body h3{margin:1.25rem 0 .75rem}#receipt-body table{border-collapse:collapse;width:100%;font-size:.82rem}#receipt-body td{padding:.55rem .25rem;border-top:1px solid var(--line);overflow-wrap:anywhere}#receipt-body td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.alert-open{padding:0;border:0;background:none;text-align:left;font-weight:650;line-height:1.4}.alert-open:hover{text-decoration:underline}.latency-note{font-size:.72rem;color:#2c6e50;margin-top:.4rem}
+@media(max-width:850px){.workspace-tools{flex-wrap:wrap}.search-box{margin-left:0;flex:1;max-width:none}.view-switch{flex-shrink:0}}
+@media(max-width:680px){.view-switch{width:100%}.view-switch button{flex:1}.filter-box{max-width:125px}.layout{gap:.7rem}#market .scope{min-height:340px}.quote-head{gap:.5rem}.quote-head strong{font-size:1.75rem}.quote-foot{font-size:.65rem}#receipt-body dl{grid-template-columns:90px 1fr}.ledger .list-item{gap:.5rem}}
+
+main{padding-top:1.8rem}.page-title h1{font-size:clamp(2rem,4vw,3.2rem)}.metrics{margin:1rem 0 1.25rem;padding:1rem 0}.search-box{width:250px}
+.ledger .list-item:has(.actions){flex-direction:column;gap:.5rem}.actions{justify-content:flex-start}.actions button{min-height:30px}
+#rules{max-height:300px;overflow-y:auto;padding-right:.35rem;scrollbar-width:thin}#inbox{max-height:270px;overflow-y:auto;scrollbar-width:thin}
+#watchlist [aria-pressed=true]{border-color:#516bc7;background:#f0f3fd}.alert-open .detail{font-weight:450}.alert-open>span{display:block;margin-top:.3rem}
+@media(max-width:680px){main{padding-top:1.35rem}.page-title h1{font-size:clamp(1.7rem,6.8vw,2.35rem)}.actions button{min-height:34px}#rules{max-height:350px}}
+
+#watch-market{background:#dee7ff;color:#172a50;border:0}#watch-market:hover{background:white}
