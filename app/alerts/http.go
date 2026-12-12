@@ -1,7 +1,6 @@
 package alerts
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -21,7 +20,6 @@ var userPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$`)
 type API struct {
 	Engine    *Engine
 	Daily     DailySource
-	Token     string
 	FeedStats func() any
 }
 
@@ -46,6 +44,7 @@ func (api API) Routes() http.Handler {
 	mux.HandleFunc("GET /users/{user}/alerts", withUser(api.history))
 	mux.HandleFunc("GET /users/{user}/rules/{rule}/backtest", withUser(api.backtest))
 	mux.HandleFunc("POST /eval/ticks", api.replay)
+	mux.HandleFunc("GET /demo/crossing", sampleCrossing)
 	serveAsset := func(route, file, contentType string) {
 		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, _ *http.Request) {
 			content, err := assets.ReadFile("web/" + file)
@@ -58,6 +57,8 @@ func (api API) Routes() http.Handler {
 		})
 	}
 	serveAsset("/{$}", "index.html", "text/html; charset=utf-8")
+	serveAsset("/builder.js", "builder.js", "text/javascript; charset=utf-8")
+	serveAsset("/crossing.js", "crossing.js", "text/javascript; charset=utf-8")
 	serveAsset("/app.js", "app.js", "text/javascript; charset=utf-8")
 	serveAsset("/styles.css", "styles.css", "text/css; charset=utf-8")
 	serveAsset("/openapi.json", "openapi.json", "application/json")
@@ -183,12 +184,6 @@ func (api API) backtest(w http.ResponseWriter, r *http.Request, user string) {
 }
 
 func (api API) replay(w http.ResponseWriter, r *http.Request) {
-	scheme, supplied, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-	if api.Token == "" || !strings.EqualFold(scheme, "Bearer") ||
-		subtle.ConstantTimeCompare([]byte(supplied), []byte(api.Token)) != 1 {
-		apiError(w, 401, "a valid eval bearer token is required")
-		return
-	}
 	var body struct {
 		Ticks *[]Tick `json:"ticks"`
 	}

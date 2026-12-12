@@ -137,3 +137,12 @@ func appendMatches(out []delivery, p *symbolPlan, state *State, tick Tick, befor
 	state.Active = active
 	return out
 }
+
+func (state *State) evaluateTick(tick Tick, plan *symbolPlan, pending []delivery) []delivery {
+	if plan == nil {
+		state.Time, state.Price = tick.Timestamp, *tick.Price
+		return pending
+	}
+	before, after := state.advance(tick, plan.frames)
+	return appendMatches(pending, plan, state, tick, before, after)
+}

@@ -49,7 +49,7 @@ func run() (result error) {
 	go func() { defer close(newsDone); rest.WatchNews(ctx, engine) }()
 	defer func() { cancel(); <-workerDone; <-newsDone }()
 	api := alerts.API{
-		Engine: engine, Daily: rest, Token: os.Getenv("EVAL_TOKEN"),
+		Engine: engine, Daily: rest,
 		FeedStats: func() any {
 			requests, throttled := rest.Metrics()
 			return map[string]any{

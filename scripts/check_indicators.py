@@ -9,12 +9,10 @@ import urllib.parse
 import urllib.request
 
 
-def request(url, *, data=None, key=None, token=None):
+def request(url, *, data=None, key=None):
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Authorization"] = "apikey " + key
-    if token:
-        headers["Authorization"] = "Bearer " + token
     req = urllib.request.Request(url, data=None if data is None else json.dumps(data).encode(), headers=headers)
     with urllib.request.urlopen(req, timeout=30) as response:
         return json.load(response)
@@ -26,7 +24,6 @@ def main():
     args = parser.parse_args()
     engine = args.url.rstrip("/")
     vendor = os.environ["TWELVE_DATA_API_KEY"]
-    token = os.environ["EVAL_TOKEN"]
     run = secrets.token_hex(6)
     user = engine + "/users/indicator-check-" + run
     results = []
@@ -71,7 +68,7 @@ def main():
         events = [{"symbol": symbol, "price": price, "timestamp": parse_date(row).isoformat()} for row, price in zip(rows, prices)]
         finish = parse_date(rows[-1]) + dt.timedelta(minutes=minutes)
         events.append({"symbol": symbol, "price": sentinel, "timestamp": finish.isoformat()})
-        request(engine + "/eval/ticks", token=token, data={"ticks": events})
+        request(engine + "/eval/ticks", data={"ticks": events})
         observed = {a["rule_id"]: a for a in request(user + "/alerts")["alerts"]}
         for rid, (field, reference) in expected.items():
             values = observed.get(rid, {}).get("values", {})

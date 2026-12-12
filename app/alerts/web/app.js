@@ -1,3 +1,5 @@
+import {setupBuilder} from "/builder.js";
+import {setupCrossing} from "/crossing.js";
 const $ = id => document.getElementById(id);
 let trader = localStorage.getItem("market-alerts-trader");
 if (!trader) {
@@ -5,7 +7,6 @@ if (!trader) {
   localStorage.setItem("market-alerts-trader", trader);
 }
 const root = "/users/" + encodeURIComponent(trader);
-const condition = (metric, operator, threshold) => ({left: metric, op: operator, right: {value: threshold}});
 const describe = {gt:"above", gte:"at or above", lt:"below", lte:"at or below", crosses_above:"crosses above", crosses_below:"crosses below"};
 const number = new Intl.NumberFormat(undefined, {maximumFractionDigits: 8});
 
@@ -44,27 +45,14 @@ function message(node, text, error = false) {
   node.classList.toggle("error", error);
 }
 
-$("metric").addEventListener("change", () => { const metric = $("metric").value; $("indicator-settings").hidden = metric === "price" || metric === "news"; $("comparison").hidden = metric === "news"; });
-$("example").addEventListener("click", () => {
-  $("condition").value = JSON.stringify({all: [
-    condition({price:{}}, "crosses_above", 95000),
-    condition({indicator:{name:"rsi",interval:"5min",time_period:14}}, "lt", 60)
-  ]}, null, 2);
-});
+const readRule = setupBuilder();
+setupCrossing();
 
 $("rule-form").addEventListener("submit", async event => {
   event.preventDefault();
   const status = $("form-status");
   try {
-    let selected;
-    if ($("advanced").open && $("condition").value.trim()) {
-      selected = JSON.parse($("condition").value);
-    } else {
-      const metric = $("metric").value;
-      if ($("value").value === "") throw new Error("Enter a threshold.");
-      const operand = metric === "price" ? {price:{}} : {indicator:{name:metric,interval:$("interval").value,time_period:Number($("period").value)}};
-      selected = metric === "news" ? {news:{}} : condition(operand, $("operator").value, Number($("value").value));
-    }
+    const selected = readRule();
     const symbols = $("symbols").value.split(",").map(value => value.trim()).filter(Boolean);
     await request(root + "/rules", {
       method:"POST", headers:{"Content-Type":"application/json"},
@@ -87,6 +75,12 @@ async function refreshRules() {
   if (!rules.length) $("rules").append(element("li","Create a rule to start watching a symbol.","empty"));
 }
 
+function supportsDaily(condition) {
+  const children = condition.all ?? condition.any;
+  if (children) return children.every(supportsDaily);
+  return !condition.news && [condition.left,condition.right].every(op => !op?.indicator || op.indicator.interval === "1day");
+}
+
 function ruleRow(rule) {
   const row = element("li", undefined, "list-item");
   const info = element("div");
@@ -100,7 +94,7 @@ function ruleRow(rule) {
     try { await request(root + "/rules/" + rule.rule_id, {method:"DELETE"}); await refreshRules(); }
     catch (error) { message($("form-status"),error.message,true); }
   });
-  if (!rule.condition.news) actions.append(backtest);
+  if (supportsDaily(rule.condition) && rule.symbols.every(symbol => !symbol.startsWith("EVAL:"))) actions.append(backtest);
   actions.append(remove);
   row.append(info,actions);
   return row;

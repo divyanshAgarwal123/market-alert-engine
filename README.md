@@ -8,24 +8,30 @@ The event preview runs through a temporary HTTPS tunnel to a host with a persist
 
 ## Run
 
-Use Go 1.26.2+ or Docker. Set the Twelve Data key and a separate bearer token for evaluation ticks as environment variables. The private judge token belongs in the runtime environment. The dashboard and OpenAPI are served at the root and `/openapi.json`.
+Use Go 1.26.2+ or Docker. Set the provider key in the TWELVE_DATA_API_KEY environment variable. Judges can post ordered EVAL-prefixed ticks directly to the public evaluation endpoint. The dashboard and OpenAPI are served at the root and `/openapi.json`.
 
 ```sh
 go test -race ./...
 go run ./cmd/marketalerts
 ```
 
-The native defaults are `127.0.0.1:8080` and `var/alerts.db`. Docker publishes port 8080 and persists the database under `/data`. Export the two environment variables in the shell before running the container.
+The native defaults are `127.0.0.1:8080` and `var/alerts.db`. Docker publishes port 8080 and persists the database under `/data`. Export the provider key in the shell before running the container.
 
 ```sh
 docker build -t market-alert-engine .
 docker run -d --name market-alerts --restart unless-stopped \
-  -e TWELVE_DATA_API_KEY -e EVAL_TOKEN \
+  -e TWELVE_DATA_API_KEY \
   -v market-alerts-data:/data -p 127.0.0.1:8080:8080 market-alert-engine
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
 Run one writer per database file. Place a TLS reverse proxy in front of port 8080 for remote access. `/status` exposes received tick and alert counts, REST requests, throttling, the event age when the latest quote arrived and the latest database batch commit duration. Process counters reset on restart. Rules, alert history and evaluation state persist.
+
+## Try the dashboard
+
+Choose **Play replay** to follow five sample ticks through the same Go evaluator used for live quotes. Select a chart marker or numbered tick to inspect the transition and its sample alert ID. Change the threshold to see the result of evaluating the same prices again. Each sample runs in memory, independently of live rules, feed subscriptions and trader inboxes.
+
+Choose **Load BTC + RSI example** to edit a price crossing combined with five-minute RSI. **+ Condition** adds a comparison and **+ Group** nests another AND/OR group. Select **Create rule** to activate it. JSON input and company release watches are also available from the rule input menu.
 
 ## Try a crossing
 
@@ -33,7 +39,7 @@ Run one writer per database file. Place a TLS reverse proxy in front of port 808
 base=http://127.0.0.1:8080
 curl -sS "$base/users/demo/rules" -H 'Content-Type: application/json' -d \
   '{"name":"Cross 100","symbols":["EVAL:DEMO"],"condition":{"left":{"price":{}},"op":"crosses_above","right":{"value":100}}}'
-curl -sS "$base/eval/ticks" -H "Authorization: Bearer $EVAL_TOKEN" \
+curl -sS "$base/eval/ticks" \
   -H 'Content-Type: application/json' -d \
   '{"ticks":[{"symbol":"EVAL:DEMO","price":99,"timestamp":"2026-12-12T12:00:00Z"},{"symbol":"EVAL:DEMO","price":101,"timestamp":"2026-12-12T12:00:01Z"},{"symbol":"EVAL:DEMO","price":102,"timestamp":"2026-12-12T12:00:02Z"}]}'
 curl -sS "$base/users/demo/alerts"
@@ -44,7 +50,7 @@ A fresh demo database returns three accepted ticks and one alert at 12:00:01 UTC
 ## How evaluation works
 
 - **Tick lookup.** A symbol index points to its stream rules. Identical predicates share an evaluation across traders. For simple price crossings, two binary searches find the thresholds crossed between the previous and current price. Nested conditions run only for the changed symbol. Each trader’s rule keeps its own armed state.
-- **Delivery and recovery.** Real WebSocket prices and authorized `EVAL:` ticks enter the same evaluator. It validates the complete batch, stages state and writes alerts, armed rules, current prices and candle state in one bbolt transaction. Readers can see the alerts as soon as the request succeeds. The client reconnects and resubscribes from persisted rules on startup.
+- **Delivery and recovery.** Real WebSocket prices and `EVAL:` ticks enter the same evaluator. It validates the complete batch, stages state and writes alerts, armed rules, current prices and candle state in one bbolt transaction. Readers can see the alerts as soon as the request succeeds. The client reconnects and resubscribes from persisted rules on startup.
 - **Candles and indicators.** A subsequent tick opens the next time bucket and closes the previous candle. Stream SMA, EMA, RSI, MACD, Bollinger Bands and ROC update on closed prices. Real symbols warm up from historical bars. Eval symbols advance entirely on supplied timestamps. The service retains at most 1,200 closed candles per active frame.
 - **Daily data.** Backtests fetch daily prices and parameterized indicator series from Twelve Data, filter closed days, and take the last N available candles for each symbol. A prior price supplies the baseline for a crossing on day one. Fundamental operands traverse arbitrary numeric object or array paths. A missing value makes a comparison false. Daily cutoffs use the previous UTC calendar date.
 - **Credits.** A process-wide limiter counts network attempts against 610 REST credits per UTC minute under the event’s accounting. Concurrent identical queries share one upstream request. Daily candles and indicators share a date-keyed cache, fundamentals cache for 24 hours and press releases for one minute. A provider 429 pauses the shared limiter until the next minute.
@@ -58,7 +64,7 @@ The tests and workload scripts can run without an account except where live comp
 go test -race ./...
 go vet ./...
 golangci-lint run ./...
-EVAL_TOKEN="$EVAL_TOKEN" python3 scripts/loadcheck.py --distinct --url http://127.0.0.1:8080
+python3 scripts/loadcheck.py --distinct --url http://127.0.0.1:8080
 CHECK_CREDIT_WINDOWS=1 go test -v -count=1 -run TestDailyInstrumentLoad ./internal/sources
 python3 scripts/check_indicators.py --url http://127.0.0.1:8080
 ```

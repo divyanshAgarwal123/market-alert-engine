@@ -1,3 +1,4 @@
+
 Reachability
   [PASS] reachable GET /users/{id}/rules returned 200
 
@@ -47,7 +48,7 @@ Stream (about 90 s)
   [PASS] S-FIELDS alerts carry ['alert_id', 'detected_at', 'rule_id', 'symbol', 'triggered_at', 'values'] (0 incomplete)
   [PASS] S-ORDER triggered_at is the tick time, not after detected_at
   [PASS] S-UNIQUE alert_id values are unique
-  [INFO] detection latency: median 16.317 s, max 17.369 s (level 5 asks for under 1 s)
+  [INFO] detection latency: median 49.035 s, max 49.262 s (level 5 asks for under 1 s)
   [PASS] S-ISOLATION another user receives none of these alerts
 
 
@@ -63,10 +64,16 @@ Summary
   Score: 25/25 for the levels this run covers
 
 After SIGKILL and restart
+Reachability
   [PASS] reachable GET /users/{id}/rules returned 200
+
+After restart (about 60 s)
   [PASS] R01 all rules are still there
   [PASS] R02 no alert repeated or lost after restart
   [PASS] R03 stream is live again: a new rule fires within 30 s
+
+Summary
+  reachability 1/1
   restart     3/3
   Level 3 (Restart): pass, 15/15
   Score: 15/15 for the levels this run covers

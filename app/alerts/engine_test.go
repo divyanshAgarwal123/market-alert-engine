@@ -38,12 +38,12 @@ func TestEvalIsAtomicAndDurable(t *testing.T) {
 	t1 := "2026-12-12T12:00:01Z"
 	t2 := "2026-12-12T12:00:02Z"
 	t3 := "2026-12-12T12:00:03Z"
-	call := func(token, body string, want int) {
+	call := func(body string, want int) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/eval/ticks", strings.NewReader(body))
-		req.Header.Set("Authorization", token)
+		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
-		API{Engine: engine, Token: "fixture"}.Routes().ServeHTTP(w, req)
+		API{Engine: engine}.Routes().ServeHTTP(w, req)
 		if w.Code != want {
 			t.Fatalf("POST returned %d, want %d: %s", w.Code, want, w.Body.String())
 		}
@@ -51,9 +51,9 @@ func TestEvalIsAtomicAndDurable(t *testing.T) {
 	wire := func(a, b string) string {
 		return `{"ticks":[{"symbol":"EVAL:A","price":99,"timestamp":"` + a + `"},{"symbol":"EVAL:A","price":101,"timestamp":"` + b + `"}]}`
 	}
-	call("", wire(first, t1), 401)
-	call("Bearer fixture", wire(t2, t1), 400)
-	call("Bearer fixture", wire(first, t1), 200)
+	call(`{"ticks":[{"symbol":"BTC/USD","price":99,"timestamp":"`+first+`"}]}`, 400)
+	call(wire(t2, t1), 400)
+	call(wire(first, t1), 200)
 	list, err := engine.Alerts("first", time.Time{})
 	if err != nil || len(list) != 1 || list[0].RuleID != id || list[0].TriggeredAt.Format(time.RFC3339Nano) != t1 {
 		t.Fatalf("first crossing: %#v, %v", list, err)
@@ -67,8 +67,8 @@ func TestEvalIsAtomicAndDurable(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Equal timestamps are valid and a replay of the last quote creates no repeat.
-	call("Bearer fixture", `{"ticks":[{"symbol":"EVAL:A","price":101,"timestamp":"`+t1+`"}]}`, 200)
-	call("Bearer fixture", wire(t2, t3), 200)
+	call(`{"ticks":[{"symbol":"EVAL:A","price":101,"timestamp":"`+t1+`"}]}`, 200)
+	call(wire(t2, t3), 200)
 	list, err = engine.Alerts("first", time.Time{})
 	if err != nil || len(list) != 2 || list[0].ID != oldID || list[1].TriggeredAt.Format(time.RFC3339Nano) != t3 {
 		t.Fatalf("restored crossings: %#v, %v", list, err)

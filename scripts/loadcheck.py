@@ -6,7 +6,6 @@ import concurrent.futures
 import datetime as dt
 import json
 import math
-import os
 import queue
 import random
 import secrets
@@ -43,18 +42,13 @@ def main():
     args = parser.parse_args()
     if min(args.users, args.rules, args.symbols, args.rate, args.seconds, args.burst_rate, args.burst_seconds, args.batch) < 1:
         parser.error("workload values must be positive")
-    token = os.environ.get("EVAL_TOKEN")
-    if not token:
-        parser.error("set EVAL_TOKEN for the target engine")
     base = args.url.rstrip("/")
     run = "load-" + secrets.token_hex(4)
     names = [run + "-" + str(i) for i in range(args.users)]
     symbols = ["EVAL:" + run.upper() + ":" + str(i) for i in range(args.symbols)]
 
-    def request(method, path, body=None, auth=False):
+    def request(method, path, body=None):
         headers = {"Content-Type": "application/json"} if body is not None else {}
-        if auth:
-            headers["Authorization"] = "Bearer " + token
         data = json.dumps(body, separators=(",", ":")).encode() if body is not None else None
         query = urllib.request.Request(base + path, data=data, headers=headers, method=method)
         with urllib.request.urlopen(query, timeout=60) as response:
@@ -121,7 +115,7 @@ def main():
                 return
             planned, ticks = item
             try:
-                reply = request("POST", "/eval/ticks", {"ticks": ticks}, auth=True)
+                reply = request("POST", "/eval/ticks", {"ticks": ticks})
                 if reply["accepted"] != len(ticks):
                     raise ValueError(f"expected to commit {len(ticks)} ticks, got {reply['accepted']}")
                 acknowledged += reply["accepted"]

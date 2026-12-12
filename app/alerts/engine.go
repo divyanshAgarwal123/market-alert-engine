@@ -318,7 +318,7 @@ func (e *Engine) Alerts(user string, since time.Time) ([]Alert, error) {
 	return out, err
 }
 
-// Apply uses one evaluator for both authorized evaluation ticks and the live feed.
+// Apply uses one evaluator for both evaluation ticks and the live feed.
 // A batch's last ticks, armed state and alerts become durable in the same transaction.
 func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error) {
 	e.mu.Lock()
@@ -364,13 +364,7 @@ func (e *Engine) Apply(ctx context.Context, ticks []Tick, eval bool) (int, error
 		if tick.Timestamp.Before(state.Time) {
 			continue
 		}
-		plan := e.bySymbol[tick.Symbol]
-		if plan == nil {
-			state.Time, state.Price = tick.Timestamp, *tick.Price
-		} else {
-			before, after := state.advance(tick, plan.frames)
-			pending = appendMatches(pending, plan, &state, tick, before, after)
-		}
+		pending = state.evaluateTick(tick, e.bySymbol[tick.Symbol], pending)
 		changed[tick.Symbol] = state
 		accepted++
 	}

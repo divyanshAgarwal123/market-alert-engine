@@ -2,6 +2,22 @@
   "openapi": "3.1.0",
   "info": {"title": "Market Alerts", "version": "1.0.0"},
   "paths": {
+    "/demo/crossing": {
+      "get": {
+        "operationId": "replaySampleCrossing",
+        "summary": "Evaluate five isolated sample ticks against a price threshold",
+        "parameters": [{"name":"threshold","in":"query","schema":{"type":"number","minimum":97,"maximum":105,"default":100}}],
+        "responses": {
+          "200": {"description":"Sample ticks in sequence. Each firing includes an alert ID scoped to this run.","content":{"application/json":{"schema":{
+            "type":"object","required":["threshold","steps"],"properties":{
+              "threshold":{"type":"number"},
+              "steps":{"type":"array","items":{"type":"object","required":["tick","price"],"properties":{"tick":{"type":"integer"},"price":{"type":"number"},"alert_id":{"type":"string"}}}}
+            }
+          }}}},
+          "400":{"$ref":"#/components/responses/Invalid"}
+        }
+      }
+    },
     "/healthz": {"get": {"operationId": "health", "responses": {"200": {"description": "Healthy"}}}},
     "/status": {"get": {"operationId": "status", "responses": {"200": {"description": "Processed ticks, committed alerts and feed status"}}}},
     "/users/{user_id}/rules": {
@@ -22,11 +38,10 @@
       "get": {"operationId": "backtestRule", "parameters": [{"name": "days", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 365, "default": 30}}], "responses": {"200": {"description": "Transitions on the last N closed daily candles per symbol", "content": {"application/json": {"schema": {"type": "object", "properties": {"alerts": {"type": "array", "items": {"$ref": "#/components/schemas/BacktestAlert"}}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}, "404": {"description": "No such rule"}, "502": {"description": "Market data provider error"}}}
     },
     "/eval/ticks": {
-      "post": {"operationId": "ingestEvaluationTicks", "security": [{"EvalBearer": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["ticks"], "properties": {"ticks": {"type": "array", "items": {"$ref": "#/components/schemas/Tick"}}}}}}}, "responses": {"200": {"description": "All ticks and alerts committed", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "integer"}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}, "401": {"$ref": "#/components/responses/Invalid"}}}
+      "post": {"operationId": "ingestEvaluationTicks", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["ticks"], "properties": {"ticks": {"type": "array", "items": {"$ref": "#/components/schemas/Tick"}}}}}}}, "responses": {"200": {"description": "All ticks and alerts committed", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "integer"}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}}}
     }
   },
   "components": {
-    "securitySchemes": {"EvalBearer": {"type": "http", "scheme": "bearer"}},
     "parameters": {
       "User": {"name": "user_id", "in": "path", "required": true, "schema": {"type": "string"}},
       "Rule": {"name": "rule_id", "in": "path", "required": true, "schema": {"type": "string"}}
