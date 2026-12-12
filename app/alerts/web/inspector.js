@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
 const num = new Intl.NumberFormat(undefined,{maximumFractionDigits:3});
 const format = value => value == null ? "—" : num.format(value);
+const quoteFormat=new Intl.NumberFormat(undefined,{maximumSignificantDigits:12});
+const priceText=value=>value==null?"—":quoteFormat.format(value);
 const operator = {gt:">",lt:"<",gte:"≥",lte:"≤",crosses_above:"crosses above",crosses_below:"crosses below"};
 function el(tag,text,cls) {
   const node=document.createElement(tag);
@@ -16,56 +18,89 @@ function eventLabel(e) {
   const crossed=e.clauses.some(c=>c.status==="passed" && c.condition.op.startsWith("crosses_"));
   return crossed ? "Crossing blocked" : "Conditions unmet";
 }
+function utc(at) {
+  return new Date(at).toISOString().slice(11,19);
+}
 function drawChart(events,index,threshold) {
-  const canvas=$("inspect-chart"), rect=canvas.getBoundingClientRect();
-  if(!rect.width || !rect.height) return;
+  const canvas=$("inspect-chart"), {width,height}=canvas.getBoundingClientRect();
+  if(!width || !height) return;
   const dpr=window.devicePixelRatio||1;
-  canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
+  canvas.width=Math.round(width*dpr);
+  canvas.height=Math.round(height*dpr);
   const g=canvas.getContext("2d");
   g.scale(dpr,dpr);
-  const pts=events.map((e,i)=>({e,i})).filter(p=>p.e.price!=null);
-  if(!pts.length){g.fillStyle="#c2d4db";g.font="14px system-ui";g.fillText("Listening for the first tick…",8,70);return;}
-  const values=pts.map(p=>p.e.price);
-  const min=Math.min(...values),max=Math.max(...values),pad=Math.max((max-min)*.18,Math.abs(max)*.00005,.001);
-  const lo=min-pad,hi=max+pad, left=10,right=rect.width-52,top=13,bottom=rect.height-22;
+  const points=events.map((event,i)=>({event,i})).filter(p=>p.event.price!=null);
+  if(!points.length) {
+    g.font="13px system-ui";g.fillStyle="#526574";
+    g.fillText("Waiting for the first observed price",4,height/2);
+    return;
+  }
+  const values=points.map(p=>p.event.price), min=Math.min(...values), max=Math.max(...values);
+  const span=Math.max(max-min,Math.abs(max)*.0002,.000001);
+  const unit=10**Math.floor(Math.log10(span/3));
+  const step=([1,2,2.5,5,10].find(n=>n>=span/(3*unit))||10)*unit;
+  const low=Math.floor((min-span*.05)/step)*step, high=Math.ceil((max+span*.05)/step)*step;
+  const axis=new Intl.NumberFormat(undefined,{maximumFractionDigits:Math.min(12,Math.max(0,-Math.floor(Math.log10(step))+1))});
+  const left=8,top=19,bottom=height-29;
+  g.font="11px ui-monospace,monospace";
+  const right=width-Math.max(39,g.measureText(axis.format(high)).width+12,g.measureText(axis.format(low)).width+12);
   const x=i=>left+(right-left)*i/Math.max(1,events.length-1);
-  const y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
-  g.font="10px ui-monospace, monospace";g.lineWidth=1;
-  for(let n=0;n<4;n++){
-    const v=lo+(hi-lo)*n/3;
-    g.strokeStyle="#334756";g.beginPath();g.moveTo(left,y(v));g.lineTo(right,y(v));g.stroke();
-    g.fillStyle="#c4d4d7";g.fillText(format(v),right+6,y(v)+3);
+  const y=v=>bottom-(v-low)/(high-low)*(bottom-top);
+  canvas.dataset.plotLeft=String(left);canvas.dataset.plotRight=String(right);
+  function line(x1,y1,x2,y2,color,dash=[]) {
+    g.setLineDash(dash);g.strokeStyle=color;g.lineWidth=1;
+    g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.setLineDash([]);
   }
-  if(threshold!=null && threshold>=lo && threshold<=hi){
-    g.setLineDash([4,5]);g.strokeStyle="#f3cb82";g.beginPath();g.moveTo(left,y(threshold));g.lineTo(right,y(threshold));g.stroke();g.setLineDash([]);
+  const levels=Math.round((high-low)/step);
+  for(let n=0;n<=levels;n++) {
+    const v=low+n*step;
+    line(left,y(v),right,y(v),"#dce2e7");
+    g.fillStyle="#546574";g.fillText(axis.format(v),right+7,y(v)+4);
   }
-  g.beginPath();pts.forEach(({e,i},k)=>k===0?g.moveTo(x(i),y(e.price)):g.lineTo(x(i),y(e.price)));
-  g.strokeStyle="#b7eddb";g.lineWidth=2.5;g.stroke();
-  g.strokeStyle="#b8c8d0";g.lineWidth=1;g.beginPath();g.moveTo(x(index),top);g.lineTo(x(index),bottom);g.stroke();
-  for(const {e,i} of pts){
-    g.beginPath();g.arc(x(i),y(e.price),i===index?6:3.5,0,Math.PI*2);
-    g.fillStyle=e.result==="fired"?"#7ee8b6":eventLabel(e)==="Crossing blocked"?"#ffbb75":"#c6e6df";g.fill();
-    if(i===index){g.strokeStyle="#fff";g.stroke();}
-  }
-  // Label the two distinct decisions in short captures without crowding long traces.
-  if(events.length<=10){
-    for(const [i,e] of events.entries()){
-      const label=e.result==="correction"?"Revision":e.result==="fired"?"Fired":eventLabel(e)==="Crossing blocked"?"Blocked":"";
-      if(!label)continue;
-      const px=x(i), py=e.price==null?bottom-6:y(e.price)-11;
-      g.font="600 11px system-ui";g.fillStyle=e.result==="fired"?"#a2e8c0":"#f2c88c";
-      g.fillText(label,Math.min(right-g.measureText(label).width,Math.max(left,px-14)),Math.max(11,py));
-      if(e.result==="correction"){g.beginPath();g.arc(px,bottom,3,0,Math.PI*2);g.fill();}
+  if(threshold!=null && threshold>=low && threshold<=high) line(left,y(threshold),right,y(threshold),"#927143",[6,4]);
+  line(x(index),top-5,x(index),bottom,"#688ca5",[2,3]);
+  g.beginPath();
+  points.forEach(({event,i},k)=>k ? g.lineTo(x(i),y(event.price)) : g.moveTo(x(i),y(event.price)));
+  g.strokeStyle="#205d88";g.lineWidth=2.25;g.lineJoin="round";g.stroke();
+  for(const {event,i} of points) {
+    const fired=event.result==="fired", blocked=eventLabel(event)==="Crossing blocked";
+    if(points.length>16 && !(i===index || fired)) continue;
+    g.beginPath();g.arc(x(i),y(event.price),i===index?5:3.4,0,Math.PI*2);
+    g.fillStyle=fired?"#13744c":blocked?"#a05b26":"#205d88";g.fill();
+    g.strokeStyle="white";g.lineWidth=1.4;g.stroke();
+    if(i===index){g.beginPath();g.arc(x(i),y(event.price),8,0,Math.PI*2);g.strokeStyle="#608095";g.lineWidth=1;g.stroke();}
+    if((blocked||fired) && events.length<=10) {
+      const label=fired?"Fired":"Blocked";
+      g.font="600 11px system-ui";g.fillStyle=fired?"#14623e":"#874818";
+      g.fillText(label,Math.max(left,Math.min(right-g.measureText(label).width,x(i)-16)),Math.max(11,y(event.price)-13));
     }
   }
-  g.fillStyle="#c4d4d7";g.font="10px ui-monospace,monospace";g.fillText("Tick 1",left,rect.height-3);
-  g.fillText("Event "+events.length,Math.max(left,right-55),rect.height-3);
+  // Corrections have an arrival time but no observed tick price.
+  events.forEach((event,i)=>{
+    if(event.result!=="correction")return;
+    line(x(i),bottom-8,x(i),bottom,"#645980");
+  });
+  g.font="10px ui-monospace,monospace";g.fillStyle="#546574";
+  const count=Math.min(events.length,Math.max(2,Math.floor((right-left)/90)));
+  for(let n=0;n<count;n++) {
+    const i=Math.round(n*(events.length-1)/Math.max(1,count-1));
+    const label=utc(events[i].at);
+    const offset=Math.max(left,Math.min(right-g.measureText(label).width,x(i)-g.measureText(label).width/2));
+    g.fillText(label,offset,height-6);
+  }
 }
 export function setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule}) {
   const key="relay-inspect:"+root;
   let live=sessionStorage.getItem(key)==="live", data, selected=-1, requestID=0, timer, chosen, edit=null, editedSource="", displayed="", follow=true;
   const endpoint=()=>live?root+"/inspection":"/demo/inspection";
   const status=(text)=>{$("inspect-status").textContent=text;};
+  function clearComparison(){
+    edit=null;
+    $("inspect-comparison").replaceChildren();
+    ++requestID;
+    displayed="";
+    if(live && !$("inspect").hidden)load();
+  }
   function setSource(isLive){
     live=isLive;if(isLive)sessionStorage.setItem(key+":capture","1");sessionStorage.setItem(key,isLive?"live":"demo");
     data=null;selected=-1;follow=true;edit=null;editedSource="";displayed="";
@@ -83,10 +118,29 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
     $("inspect-title").textContent=data.rule.name;
     $("inspect-expression").textContent=describeRule(data.rule.condition);
     $("inspect-totals").textContent=events.filter(e=>e.price!=null).length+" ticks · "+events.filter(e=>e.result==="fired").length+" fired";
+    $("inspect-price").textContent=priceText(event?.price);
+    $("inspect-time").textContent=event ? (event.result==="correction"?"Candle correction at ":"Selected at ")+utc(event.at)+" UTC" : "Awaiting a tick";
+    $("tape-count").textContent=String(events.length);
     const options=$("inspect-event");
-    if(options.dataset.signature!==events.map(e=>e.at+e.result).join()){
-      options.replaceChildren(...events.map((e,i)=>new Option((i+1)+" · "+eventLabel(e)+(e.price==null?"":" · "+format(e.price)),i)));
-      options.dataset.signature=events.map(e=>e.at+e.result).join();
+    const eventSignature=JSON.stringify(events.map(e=>[e.at,e.price,eventLabel(e)]));
+    if(options.dataset.signature!==eventSignature){
+      options.replaceChildren(...events.map((e,i)=>new Option((i+1)+" · "+eventLabel(e)+(e.price==null?"":" · "+priceText(e.price)),i)));
+      $("event-rows").replaceChildren(...events.map((item,i)=>{
+        const row=el("tr"), price=el("td",priceText(item.price)), action=el("td");
+        const button=el("button",eventLabel(item));
+        button.type="button";button.dataset.index=String(i);
+        button.setAttribute("aria-label","Inspect event "+(i+1)+", "+eventLabel(item));
+        if(item.result==="fired")button.className="fired";
+        if(eventLabel(item)==="Crossing blocked")button.className="blocked";
+        action.append(button);row.append(el("td",utc(item.at)),price,action);
+        return row;
+      }));
+      options.dataset.signature=eventSignature;
+    }
+    for(const [i,row] of Array.from($("event-rows").rows).entries()){
+      const active=i===selected;
+      row.classList.toggle("selected",active);
+      row.lastElementChild.firstElementChild.setAttribute("aria-pressed",String(active));
     }
     options.value=String(selected);options.disabled=!event;
     $("inspect-prev").disabled=selected<=0;$("inspect-next").disabled=!event||selected>=events.length-1;
@@ -127,6 +181,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       picker.value=(editable.find(c=>c.condition.left.indicator)??editable[0]).path;
       const item=editable.find(c=>c.path===picker.value);
       $("inspect-value").value=!live && item.condition.left.indicator?70:item.condition.right.value;
+      $("inspect-original").textContent=format(item.condition.right.value);
       editedSource=signature;
     }
     if(edit){
@@ -178,17 +233,31 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
     await request(root+"/inspection",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({rule_id:rule.rule_id,symbol})});
     setSource(true);showView("inspect");
   }
+  $("event-rows").onclick=e=>{
+    const row=e.target.closest("tr");
+    if(row)select(row.sectionRowIndex);
+  };
+  const tape=$("event-tape");
+  const narrow=matchMedia("(max-width: 740px)");
+  tape.open=!narrow.matches;
+  narrow.addEventListener("change",e=>{tape.open=!e.matches;});
   $("inspect-event").onchange=e=>select(Number(e.target.value));
   $("inspect-prev").onclick=()=>select(selected-1);$("inspect-next").onclick=()=>select(selected+1);
   $("inspect-chart").onclick=e=>{
     if(!data?.events.length)return;
     const rect=e.currentTarget.getBoundingClientRect();
-    select(Math.round((e.clientX-rect.left-10)/(rect.width-62)*(data.events.length-1)));
+    const {plotLeft,plotRight}=e.currentTarget.dataset;
+    select(Math.round((e.clientX-rect.left-Number(plotLeft))/(Number(plotRight)-Number(plotLeft))*(data.events.length-1)));
   };
   new ResizeObserver(()=>{if(data && !$("inspect").hidden) {const leaf=data.events.find(e=>e.clauses)?.clauses.find(c=>c.condition.left.price && c.condition.op.startsWith("crosses_") && c.condition.right.value!=null);drawChart(data.events,Math.max(0,selected),leaf?.condition.right.value);}}).observe($("inspect-chart"));
+  $("inspect-value").addEventListener("input",clearComparison);
   $("inspect-clause").onchange=e=>{
+    clearComparison();
     const c=data.events.find(e=>e.clauses)?.clauses.find(c=>c.path===e.target.value);
-    if(c)$("inspect-value").value=c.condition.right.value;
+    if(c){
+      $("inspect-original").textContent=format(c.condition.right.value);
+      $("inspect-value").value=c.condition.right.value;
+    }
   };
   $("inspect-compare").onsubmit=e=>{e.preventDefault();edit={path:$("inspect-clause").value,threshold:$("inspect-value").value};load();};
   $("inspect-resume").onclick=()=>{setSource(true);load();};
@@ -212,15 +281,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       setSource(true);await Promise.all([refreshRules(),refreshInbox(),load()]);status("Practice run complete. The fired event has an inbox receipt.");
     }catch(err){status(err.message+" Check active rules before retrying.");}finally{btn.disabled=false;}
   };
-  const wide=window.matchMedia("(min-width: 980px)");
-  function layout(inspecting){
-    const useRail=wide.matches && inspecting;
-    $("compare-rail").hidden=!useRail;
-    const parent=useRail ? $("compare-rail") : $("compare-inline");
-    if($("compare-panel").parentElement!==parent)parent.append($("compare-panel"));
-  }
-  wide.addEventListener("change",()=>layout(!$("inspect").hidden));
-  return {open:load,layout,choose(rule){
+  return {open:load,choose(rule){
     chosen=rule;
     $("inspect-choose-symbol").replaceChildren(...rule.symbols.map(s=>new Option(s,s)));
     $("inspect-choose").showModal();

@@ -33,7 +33,7 @@ The workspace opens on the **Rule inspector**. Event 4 of the practice feed cros
 
 ![Relay showing the selected crossing and a threshold comparison](verification/inspector.png)
 
-For your own streaming rule, choose **Inspect**, select its symbol and start the capture. Click a chart point or use the event selector to see every comparison’s observed values and status. **Compare** replays one changed numeric right-hand threshold against the recorded inputs with the same initial alert state. **Create rule from comparison** opens an editable draft.
+For your own streaming rule, choose **Inspect**, select its symbol and start the capture. Select a row in the UTC event log or a point on the chart to inspect its price and condition results. On a phone, expand **Event log** below the chart. **Compare** replays one changed numeric right-hand threshold against the recorded inputs with the same initial alert state. **Create rule from comparison** opens an editable draft.
 
 Captures are opt-in and start with the next committed event. Each trader can inspect one symbol and rule for up to 64 events or 15 minutes. The engine allows 32 captures and 16 comparisons per inspected rule. Captures are temporary and reset on restart. Published inbox alerts remain durable. When a retained candle is revised, the inspector can compare its original closing-tick decision with the effect of revising that interval alone, provided the closing tick is in the capture. Comparisons use the observations available when each tick arrived.
 

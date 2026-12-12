@@ -70,7 +70,7 @@ function showView(next) {
     $("show-"+name).setAttribute("aria-pressed",String(view===name));
   }
   document.querySelector(".starters").hidden=view==="replay";
-  inspector.layout(view==="inspect");
+
   if(view==="inspect") inspector.open();
 }
 const inspector=setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule(rule){builder.load(rule,true);openEditor();}});
@@ -155,7 +155,7 @@ function renderRules() {
   const all=Array.from(rulesById.values());
   const filtered=all.filter(rule=>matches(rule.symbols,rule.name+" "+rule.symbols.join(" ")+" "+describeRule(rule.condition)));
   $("rules").replaceChildren(...filtered.map(ruleRow));
-  if (!filtered.length) $("rules").append(emptyState(all.length ? "No matching rules" : "No rules yet",all.length ? "Try another search or activity filter." : "Choose a starter rule or create your own conditions."));
+  if (!filtered.length) $("rules").append(emptyState(all.length ? "No matching rules" : "No rules yet",all.length ? "Try another search or activity filter." : "Use Add rule to start monitoring a symbol."));
 }
 
 function supportsDaily(condition) {
@@ -234,9 +234,9 @@ function drawFlow() {
     const x=width*(1-(now-point.time)/60000);
     const y=height-4-(height-11)*point.rate/maximum;
     if (point.start) g.moveTo(x,y); else g.lineTo(x,y);
-    g.fillStyle="#405fd5";g.fillRect(x-1,y-1,2,2);
+    g.fillStyle="#205d88";g.fillRect(x-1,y-1,2,2);
   }
-  g.strokeStyle="#405fd5";g.lineWidth=2;g.stroke();
+  g.strokeStyle="#205d88";g.lineWidth=2;g.stroke();
 }
 function updateFlow(status) {
   const time=performance.now(), total=status.ticks_processed;
@@ -293,7 +293,7 @@ function renderInbox(force=false) {
     row.append(open);
     return row;
   }));
-  if (!alerts.length) inbox.append(emptyState(cachedAlerts.length ? "No matching alerts" : "No alerts in the last 7 days",cachedAlerts.length ? "Try another search or activity filter." : "An alert appears when a rule fires. Try the crossing replay to see one."));
+  if (!alerts.length) inbox.append(emptyState(cachedAlerts.length ? "No matching alerts" : "No alerts in the last 7 days",cachedAlerts.length ? "Try another search or activity filter." : "Receipts appear here when a rule fires."));
 }
 
 function openReceipt(alert) {

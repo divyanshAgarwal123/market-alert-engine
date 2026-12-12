@@ -23,7 +23,7 @@ export function setupMarket() {
     canvas.width=rect.width*dpr;canvas.height=rect.height*dpr;
     const g=canvas.getContext("2d");
     g.scale(dpr,dpr);
-    g.font="11px DM Sans, sans-serif";g.fillStyle="#bbc9e4";
+    g.font="11px DM Sans, sans-serif";g.fillStyle="#516472";
     if(!points.length){g.fillText("Price history begins with the next quote.",16,60);return;}
     const vals=points.map(p=>p.price),min=Math.min(...vals),max=Math.max(...vals);
     const pad=Math.max((max-min)*.14,Math.abs(max)*.00005,.00001);
@@ -33,15 +33,15 @@ export function setupMarket() {
     const y=v=>top+(hi-v)/(hi-lo)*(bottom-top);
     for(let i=0;i<4;i++){
       const value=lo+(hi-lo)*i/3;
-      g.strokeStyle="#344461";g.lineWidth=1;g.beginPath();g.moveTo(left,y(value));g.lineTo(right,y(value));g.stroke();
+      g.strokeStyle="#dce2e7";g.lineWidth=1;g.beginPath();g.moveTo(left,y(value));g.lineTo(right,y(value));g.stroke();
       g.fillText(prices.format(value),right+8,y(value)+4);
     }
     g.beginPath();
     points.forEach((p,i)=>{if(i===0)g.moveTo(x(p),y(p.price));else g.lineTo(x(p),y(p.price));});
-    g.strokeStyle="#b6caff";g.lineWidth=2.4;g.stroke();
+    g.strokeStyle="#205d88";g.lineWidth=2.4;g.stroke();
     const last=points.at(-1);
-    g.beginPath();g.arc(x(last),y(last.price),4,0,2*Math.PI);g.fillStyle="#ffca76";g.fill();
-    g.fillStyle="#bbc9e4";g.fillText(new Date(begin).toLocaleTimeString(),left,rect.height-3);
+    g.beginPath();g.arc(x(last),y(last.price),4,0,2*Math.PI);g.fillStyle="#205d88";g.fill();
+    g.fillStyle="#516472";g.fillText(new Date(begin).toLocaleTimeString(),left,rect.height-3);
   }
   select.addEventListener("change",render);
   new ResizeObserver(render).observe(canvas);

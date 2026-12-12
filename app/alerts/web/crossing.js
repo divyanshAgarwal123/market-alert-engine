@@ -40,33 +40,28 @@ export function setupCrossing(runPractice) {
     g.font = "11px ui-monospace, monospace";
     g.textAlign = "right";
     for (let price = Math.ceil(low/2)*2; price <= high; price+=2) {
-      g.strokeStyle="#394463"; g.lineWidth=1;
+      g.strokeStyle="#dce2e7"; g.lineWidth=1;
       g.beginPath(); g.moveTo(left,y(price)); g.lineTo(right,y(price)); g.stroke();
-      g.fillStyle="#b3c1dc"; g.fillText(String(price),left-6,y(price)+4);
+      g.fillStyle="#516472"; g.fillText(String(price),left-6,y(price)+4);
     }
     const path = new Path2D();
     points.forEach((p,i)=>{ if(i===0) path.moveTo(p.x,p.y); else path.lineTo(p.x,p.y); });
-    const area = new Path2D(path);
-    area.lineTo(right,bottom); area.lineTo(left,bottom); area.closePath();
-    const wash=g.createLinearGradient(0,18,0,bottom);
-    wash.addColorStop(0,"#9fb7ff48");wash.addColorStop(1,"#809cff04");
-    g.fillStyle=wash;g.fill(area);
     const lineY=y(replay.threshold);
-    g.setLineDash([5,5]); g.strokeStyle="#ffca76";
+    g.setLineDash([5,5]); g.strokeStyle="#937042";
     g.beginPath(); g.moveTo(left,lineY); g.lineTo(right,lineY); g.stroke();
-    g.setLineDash([]); g.strokeStyle="#b6caff"; g.lineWidth=2.8;g.stroke(path);
+    g.setLineDash([]); g.strokeStyle="#205d88"; g.lineWidth=2.8;g.stroke(path);
     points.forEach((p,i)=>{
       const fired = Boolean(steps[i].alert_id);
       g.beginPath();g.moveTo(p.x,p.y+6);g.lineTo(p.x,bottom);
-      g.strokeStyle=i===selected?"#a2afcd":"#465471";g.lineWidth=1;g.setLineDash([2,4]);g.stroke();g.setLineDash([]);
-      g.fillStyle=fired?"#ffca76":"#1e2a4a";g.strokeStyle=fired?"#ffca76":"#bdd0ff";g.lineWidth=2;
+      g.strokeStyle=i===selected?"#658197":"#cbd5dd";g.lineWidth=1;g.setLineDash([2,4]);g.stroke();g.setLineDash([]);
+      g.fillStyle=fired?"#167247":"#ffffff";g.strokeStyle=fired?"#167247":"#205d88";g.lineWidth=2;
       g.beginPath();g.arc(p.x,p.y,fired?5:4,0,Math.PI*2);g.fill();g.stroke();
       if (fired) {
-        g.fillStyle="#ffe0aa";g.textAlign="center";g.font="600 11px DM Sans, sans-serif";
+        g.fillStyle="#155f41";g.textAlign="center";g.font="600 11px DM Sans, sans-serif";
         g.fillText("Fired",p.x,p.y-13);
       }
       if(i===selected) {
-        g.strokeStyle="#fff";g.lineWidth=1.5;
+        g.strokeStyle="#537b98";g.lineWidth=1.5;
         g.beginPath();g.arc(p.x,p.y,9,0,Math.PI*2);g.stroke();
       }
     });
