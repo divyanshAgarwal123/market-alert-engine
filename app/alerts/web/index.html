@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Market Alerts</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div><h1>Market alerts</h1><p id="feed-status" aria-live="polite">Checking market feed</p></div>
+    <a href="/openapi.json">API reference ↗</a>
+  </header>
+  <main>
+    <aside>
+      <h2>Create rule</h2>
+      <form id="rule-form">
+        <label>Name<input id="name" placeholder="Bitcoin breaks above 95,000" required maxlength="240"></label>
+        <label>Symbols<input id="symbols" value="BTC/USD" required><small>Separate multiple symbols with commas.</small></label>
+        <div id="simple-condition">
+          <label>Metric
+            <select id="metric"><option value="price">Price</option><option value="rsi">RSI</option><option value="sma">SMA</option><option value="roc">Rate of change</option><option value="news">Company news release</option></select>
+          </label>
+          <div id="indicator-settings" class="pair" hidden>
+            <label>Interval<select id="interval"><option>1min</option><option>5min</option><option>1h</option><option>1day</option></select></label>
+            <label>Period<input id="period" type="number" min="1" max="1000" value="14"></label>
+          </div>
+          <div class="pair" id="comparison">
+            <label>Condition<select id="operator">
+              <option value="crosses_above">Crosses above</option><option value="crosses_below">Crosses below</option><option value="gt">Above</option><option value="gte">At or above</option><option value="lt">Below</option><option value="lte">At or below</option>
+            </select></label>
+            <label>Threshold<input id="value" type="number" step="any" value="95000"></label>
+          </div>
+        </div>
+        <details id="advanced">
+          <summary>Edit nested conditions as JSON</summary>
+          <label>Condition JSON<textarea id="condition" rows="8" spellcheck="false"></textarea></label>
+          <button type="button" class="quiet" id="example">Load AND example</button>
+        </details>
+        <button class="primary" type="submit">Create rule</button>
+        <p id="form-status" aria-live="polite"></p>
+      </form>
+    </aside>
+    <div class="workspace">
+      <section aria-labelledby="inbox-heading">
+        <div class="section-head"><h2 id="inbox-heading">Alert inbox</h2><small id="feed-count"></small></div>
+        <ol id="inbox" aria-live="polite"><li class="empty">Alerts will appear when an active rule first becomes true.</li></ol>
+      </section>
+      <section aria-labelledby="rules-heading">
+        <div class="section-head"><h2 id="rules-heading">Active rules</h2><small id="rule-count"></small></div>
+        <ul id="rules"><li class="empty">Create a rule to start watching a symbol.</li></ul>
+      </section>
+      <section id="replay-panel" hidden aria-live="polite"><h2>30-day backtest</h2><div id="backtest"></div></section>
+    </div>
+  </main>
+</body>
+</html>

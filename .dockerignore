@@ -1,0 +1,6 @@
+.git
+.env*
+var
+bin
+ai-transcripts
+*.zip

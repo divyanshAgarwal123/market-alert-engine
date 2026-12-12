@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+/var/
+/bin/
+/ai-transcripts/
+*.db
+*.db-*
+*.zip

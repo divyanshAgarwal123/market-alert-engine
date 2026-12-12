@@ -1,0 +1,56 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Market Alerts", "version": "1.0.0"},
+  "paths": {
+    "/healthz": {"get": {"operationId": "health", "responses": {"200": {"description": "Healthy"}}}},
+    "/status": {"get": {"operationId": "status", "responses": {"200": {"description": "Processed ticks, committed alerts and feed status"}}}},
+    "/users/{user_id}/rules": {
+      "parameters": [{"$ref": "#/components/parameters/User"}],
+      "get": {"operationId": "listRules", "responses": {"200": {"description": "Rules in this user namespace", "content": {"application/json": {"schema": {"type": "object", "properties": {"rules": {"type": "array", "items": {"$ref": "#/components/schemas/Rule"}}}}}}}}},
+      "post": {"operationId": "createRule", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Rule"}}}}, "responses": {"201": {"description": "Created", "content": {"application/json": {"schema": {"type": "object", "required": ["rule_id"], "properties": {"rule_id": {"type": "string"}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}}}
+    },
+    "/users/{user_id}/rules/{rule_id}": {
+      "parameters": [{"$ref": "#/components/parameters/User"}, {"$ref": "#/components/parameters/Rule"}],
+      "delete": {"operationId": "deleteRule", "responses": {"204": {"description": "Deleted"}, "404": {"description": "No such rule in this user namespace"}}}
+    },
+    "/users/{user_id}/alerts": {
+      "parameters": [{"$ref": "#/components/parameters/User"}],
+      "get": {"operationId": "listAlerts", "parameters": [{"name": "since", "in": "query", "description": "Include alerts detected at or after this time.", "schema": {"type": "string", "format": "date-time"}}], "responses": {"200": {"description": "Alerts ordered by detection time", "content": {"application/json": {"schema": {"type": "object", "properties": {"alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}}}
+    },
+    "/users/{user_id}/rules/{rule_id}/backtest": {
+      "parameters": [{"$ref": "#/components/parameters/User"}, {"$ref": "#/components/parameters/Rule"}],
+      "get": {"operationId": "backtestRule", "parameters": [{"name": "days", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 365, "default": 30}}], "responses": {"200": {"description": "Transitions on the last N closed daily candles per symbol", "content": {"application/json": {"schema": {"type": "object", "properties": {"alerts": {"type": "array", "items": {"$ref": "#/components/schemas/BacktestAlert"}}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}, "404": {"description": "No such rule"}, "502": {"description": "Market data provider error"}}}
+    },
+    "/eval/ticks": {
+      "post": {"operationId": "ingestEvaluationTicks", "security": [{"EvalBearer": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["ticks"], "properties": {"ticks": {"type": "array", "items": {"$ref": "#/components/schemas/Tick"}}}}}}}, "responses": {"200": {"description": "All ticks and alerts committed", "content": {"application/json": {"schema": {"type": "object", "properties": {"accepted": {"type": "integer"}}}}}}, "400": {"$ref": "#/components/responses/Invalid"}, "401": {"$ref": "#/components/responses/Invalid"}}}
+    }
+  },
+  "components": {
+    "securitySchemes": {"EvalBearer": {"type": "http", "scheme": "bearer"}},
+    "parameters": {
+      "User": {"name": "user_id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "Rule": {"name": "rule_id", "in": "path", "required": true, "schema": {"type": "string"}}
+    },
+    "responses": {"Invalid": {"description": "Request rejected with a reason", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}}}}}},
+    "schemas": {
+      "Rule": {"type": "object", "required": ["name", "symbols", "condition"], "properties": {
+        "rule_id": {"type": "string", "readOnly": true}, "name": {"type": "string"}, "symbols": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "condition": {"$ref": "#/components/schemas/Condition"}
+      }},
+      "Condition": {"oneOf": [
+        {"type":"object","required":["news"],"additionalProperties":false,"properties":{"news":{"type":"object","maxProperties":0,"description":"New company press release published after the watch was created"}}},
+        {"type": "object", "required": ["all"], "additionalProperties": false, "properties": {"all": {"type": "array", "minItems": 1, "items": {"$ref": "#/components/schemas/Condition"}}}},
+        {"type": "object", "required": ["any"], "additionalProperties": false, "properties": {"any": {"type": "array", "minItems": 1, "items": {"$ref": "#/components/schemas/Condition"}}}},
+        {"type": "object", "required": ["left", "op", "right"], "additionalProperties": false, "properties": {"left": {"$ref": "#/components/schemas/Operand"}, "op": {"enum": ["gt", "gte", "lt", "lte", "crosses_above", "crosses_below"]}, "right": {"$ref": "#/components/schemas/Operand"}}}
+      ]},
+      "Operand": {"oneOf": [
+        {"type": "object", "required": ["value"], "additionalProperties": false, "properties": {"value": {"type": "number"}}},
+        {"type": "object", "required": ["price"], "additionalProperties": false, "properties": {"price": {"type": "object", "maxProperties": 0}}},
+        {"type": "object", "required": ["field"], "additionalProperties": false, "properties": {"field": {"type": "string", "example": "earnings.earnings.0.eps_actual"}}},
+        {"type": "object", "required": ["indicator"], "additionalProperties": false, "properties": {"indicator": {"type": "object", "required": ["name", "interval"], "properties": {"name": {"type": "string"}, "interval": {"enum": ["1min", "5min", "1h", "1day"]}, "time_period": {"type": "integer", "minimum": 1, "maximum": 1000}, "component": {"type": "string"}}}}}
+      ]},
+      "Tick": {"type": "object", "required": ["symbol", "price", "timestamp"], "properties": {"symbol": {"type": "string", "pattern": "^EVAL:.+"}, "price": {"type": "number"}, "timestamp": {"type": "string", "format": "date-time"}}},
+      "Alert": {"type": "object", "required": ["alert_id", "rule_id", "symbol", "triggered_at", "detected_at", "values"], "properties": {"alert_id": {"type": "string"}, "rule_id": {"type": "string"}, "symbol": {"type": "string"}, "triggered_at": {"type": "string", "format": "date-time"}, "detected_at": {"type": "string", "format": "date-time"}, "values": {"type": "object", "additionalProperties": {"type": "number"}}}},
+      "BacktestAlert": {"type": "object", "required": ["symbol", "triggered_at", "values"], "properties": {"symbol": {"type": "string"}, "triggered_at": {"type": "string", "format": "date"}, "values": {"type": "object", "additionalProperties": {"type": "number"}}}}
+    }
+  }
+}

@@ -1,0 +1,72 @@
+Reachability
+  [PASS] reachable GET /users/{id}/rules returned 200
+
+Validation
+  [PASS] V01 Unsupported interval returns 400: 400, reason: {"error": "condition.left.indicator.interval \"13min\" is unsupported; use 1min,
+  [PASS] V02 Unknown operator returns 400: 400, reason: {"error": "condition.op \"between\" is unsupported; use gt, gte, lt, lte, crosse
+  [PASS] V03 Unknown operand returns 400: 400, reason: {"error": "invalid rule JSON: json: unknown field \"vibes\""}
+  [PASS] V04 Missing right side returns 400: 400, reason: {"error": "condition.right is required"}
+  [PASS] V05 Empty symbols returns 400: 400, reason: {"error": "symbols must contain 1\u201310000 instrument names"}
+  [PASS] V06 Malformed JSON returns 400: 400, reason: {"error": "invalid rule JSON: unexpected EOF"}
+  [PASS] V07 Valid daily rule is accepted: 201 with rule_id
+  [PASS] V08 Valid stream rule is accepted: 201 with rule_id
+
+CRUD
+  [PASS] C01 create returns 201 with rule_id (got 201)
+  [PASS] C02 new rule appears in the list
+  [PASS] C03 delete returns 2xx (got 204)
+  [PASS] C04 deleted rule is gone from the list
+  [PASS] C05 another user does not see these rules
+
+Daily backtest
+  [PASS] D01 Price crosses above a constant
+  [PASS] D02 Price crosses below a constant
+  [PASS] D03 Indicator below a constant, re-arms after going false
+  [PASS] D04 Price crosses above an indicator
+  [PASS] D05 all: RSI low AND price below a level
+  [PASS] D06 any: price below a level OR RSI very low
+  [PASS] D07 One rule, several symbols
+  [PASS] D08 Nested any inside all
+  [PASS] D09 Never fires
+  [PASS] D10 Crypto: price crosses below a constant
+  [PASS] D11 Crypto: RSI below a constant, re-arms
+  [PASS] D12 Forex: price crosses below a constant
+  [PASS] D13 Forex: all with RSI and SMA
+
+Fundamentals backtest (level 6)
+  [PASS] F01 Earnings surprise below 5% gates a crossing, per symbol
+  [PASS] F02 field compared with field: EPS beat and RSI below 45
+  [PASS] F03 Path missing for an ETF: never fires
+
+Stream (about 90 s)
+  [PASS] S01 Always-true rule fires exactly once and never repeats: expected 1, got 1
+  [PASS] S02 Always-false rule never fires: expected 0, got 0
+  [PASS] S03 crosses_above never fires without an actual crossing (no previous tick is not a crossing): expected 0, got 0
+  [PASS] S04 any with one true branch fires once: expected 1, got 1
+  [PASS] S05 Forex symbol on the stream: expected 1, got 1
+  [PASS] S-FIELDS alerts carry ['alert_id', 'detected_at', 'rule_id', 'symbol', 'triggered_at', 'values'] (0 incomplete)
+  [PASS] S-ORDER triggered_at is the tick time, not after detected_at
+  [PASS] S-UNIQUE alert_id values are unique
+  [INFO] detection latency: median 16.317 s, max 17.369 s (level 5 asks for under 1 s)
+  [PASS] S-ISOLATION another user receives none of these alerts
+
+
+Summary
+  reachability 1/1
+  validation  8/8
+  crud        5/5
+  daily       13/13
+  fundamentals 3/3
+  stream      9/9
+  Level 1 (Daily data): pass, 10/10
+  Level 2 (Stream): pass, 15/15
+  Score: 25/25 for the levels this run covers
+
+After SIGKILL and restart
+  [PASS] reachable GET /users/{id}/rules returned 200
+  [PASS] R01 all rules are still there
+  [PASS] R02 no alert repeated or lost after restart
+  [PASS] R03 stream is live again: a new rule fires within 30 s
+  restart     3/3
+  Level 3 (Restart): pass, 15/15
+  Score: 15/15 for the levels this run covers
