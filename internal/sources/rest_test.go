@@ -5,6 +5,7 @@ import (
 
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -42,6 +43,73 @@ func TestConcurrentRulesShareCredits(t *testing.T) {
 		t.Fatalf("4000 shared lookups require 100 provider calls, got %d", got)
 	}
 }
+
+type waitingContext struct {
+	context.Context
+	waiting chan struct{}
+}
+
+func (c waitingContext) Done() <-chan struct{} {
+	select {
+	case c.waiting <- struct{}{}:
+	default:
+	}
+	return c.Context.Done()
+}
+
+func TestCanceledSharedRequestLetsOtherCallersRetry(t *testing.T) {
+	var calls atomic.Uint32
+	firstStarted := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			close(firstStarted)
+			<-r.Context().Done()
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"statistics":{"pe":24.5}}`)
+	}))
+	defer server.Close()
+	rest := NewREST("fixture", server.URL)
+	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	defer stop()
+	leader, cancel := context.WithCancel(ctx)
+	defer cancel()
+	lookup := func(ctx context.Context) (alerts.Number, error) {
+		return rest.Fundamental(ctx, "TEST", "statistics.statistics.pe")
+	}
+	first := make(chan error, 1)
+	go func() { _, err := lookup(leader); first <- err }()
+	select {
+	case <-firstStarted:
+	case <-ctx.Done():
+		t.Fatal("the first request did not reach the provider")
+	}
+	follower := waitingContext{Context: ctx, waiting: make(chan struct{}, 1)}
+	second := make(chan error, 1)
+	go func() {
+		value, err := lookup(follower)
+		if err == nil && (!value.Valid || value.Value != 24.5) {
+			err = fmt.Errorf("unexpected value: %v", value)
+		}
+		second <- err
+	}()
+	select {
+	case <-follower.waiting:
+	case <-ctx.Done():
+		t.Fatal("the second caller did not join the shared lookup")
+	}
+	cancel()
+	if err := <-first; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first request: %v", err)
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("second request: %v", err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("expected one replacement request, got %d calls", got)
+	}
+}
+
 func TestHTML429BlocksAdditionalRequests(t *testing.T) {
 	var calls atomic.Uint32
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

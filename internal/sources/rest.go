@@ -20,10 +20,11 @@ import (
 )
 
 type cacheEntry struct {
-	data   []byte
-	err    error
-	expiry time.Time
-	ready  chan struct{}
+	data          []byte
+	err           error
+	ownerCanceled bool
+	expiry        time.Time
+	ready         chan struct{}
 }
 
 type REST struct {
@@ -92,36 +93,46 @@ func (r *REST) load(ctx context.Context, endpoint string, params url.Values, ttl
 		return nil, errors.New("market data API key is not configured")
 	}
 	cacheKey := endpoint + "?" + params.Encode()
-	r.mu.Lock()
-	if entry := r.cache[cacheKey]; entry != nil && (entry.expiry.IsZero() || time.Now().Before(entry.expiry)) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		r.mu.Lock()
+		if entry := r.cache[cacheKey]; entry != nil && (entry.expiry.IsZero() || time.Now().Before(entry.expiry)) {
+			r.mu.Unlock()
+			select {
+			case <-entry.ready:
+				if entry.ownerCanceled {
+					// The request owner's context ended. A caller still waiting can try again.
+					continue
+				}
+				return entry.data, entry.err
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		for key, entry := range r.cache {
+			if len(r.cache) < 20_000 {
+				break
+			}
+			if !entry.expiry.IsZero() {
+				delete(r.cache, key)
+			}
+		}
+		entry := &cacheEntry{ready: make(chan struct{})}
+		r.cache[cacheKey] = entry
 		r.mu.Unlock()
-		select {
-		case <-entry.ready:
-			return entry.data, entry.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		data, err := r.fetch(ctx, endpoint, params)
+		r.mu.Lock()
+		entry.data, entry.err, entry.expiry = data, err, time.Now().Add(ttl)
+		entry.ownerCanceled = err != nil && errors.Is(err, ctx.Err())
+		if err != nil && !errors.Is(err, errNotAvailable) {
+			delete(r.cache, cacheKey)
 		}
+		close(entry.ready)
+		r.mu.Unlock()
+		return data, err
 	}
-	for key, entry := range r.cache {
-		if len(r.cache) < 20_000 {
-			break
-		}
-		if !entry.expiry.IsZero() {
-			delete(r.cache, key)
-		}
-	}
-	entry := &cacheEntry{ready: make(chan struct{})}
-	r.cache[cacheKey] = entry
-	r.mu.Unlock()
-	data, err := r.fetch(ctx, endpoint, params)
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	entry.data, entry.err, entry.expiry = data, err, time.Now().Add(ttl)
-	if err != nil && !errors.Is(err, errNotAvailable) {
-		delete(r.cache, cacheKey)
-	}
-	close(entry.ready)
-	return data, err
 }
 
 func (r *REST) fetch(ctx context.Context, endpoint string, params url.Values) ([]byte, error) {
