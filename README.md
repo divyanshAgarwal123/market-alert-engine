@@ -80,6 +80,8 @@ A rule may combine 1-minute, 5-minute and hourly studies. A daily indicator or f
 
 The tests and workload scripts can run without an account except where live comparisons are specified. Run burst tests only against a service you operate. Use a dedicated database to keep generated rules and alerts separate from a demo.
 
+GitHub Actions runs the Go race tests and `go vet` on `main` and on pull requests. The workflow uses local fixtures and has no Twelve Data credentials.
+
 ```sh
 go test -race ./...
 go vet ./...
