@@ -236,3 +236,29 @@ func TestDailyIndicatorOutputSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyIndicatorSkipsDatesMissingTheSelectedOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"values":[
+			{"datetime":"2026-12-11","upper_band":"105"},
+			{"datetime":"2026-12-10","upper_band":"104","lower_band":"95"}
+		]}`)
+	}))
+	defer server.Close()
+	client := NewREST("test", server.URL)
+	for _, selector := range []string{"output", "component"} {
+		indicator := alerts.Indicator{
+			"name": json.RawMessage(`"bbands"`), "interval": json.RawMessage(`"1day"`),
+			selector: json.RawMessage(`"lower_band"`),
+		}
+		rows, err := client.DailyIndicator(t.Context(), "TEST", indicator)
+		if err != nil || len(rows) != 1 || rows["2026-12-10"] != (alerts.Number{Value: 95, Valid: true}) {
+			t.Fatalf("%s: expected the lower band on its one available date, got %v, %v", selector, rows, err)
+		}
+		indicator[selector] = json.RawMessage(`"middle_band"`)
+		var invalid alerts.BacktestRequestError
+		if _, err := client.DailyIndicator(t.Context(), "TEST", indicator); !errors.As(err, &invalid) {
+			t.Fatalf("%s: expected unavailable output error, got %v", selector, err)
+		}
+	}
+}

@@ -312,11 +312,14 @@ func (r *REST) DailyIndicator(ctx context.Context, symbol string, indicator aler
 	}
 	out := make(map[string]alerts.Number, len(rows))
 	component := indicator.Output()
+	explicit := indicator["output"] != nil || indicator["component"] != nil
+	foundOutput := false
 	for _, row := range rows {
 		date := stringValue(row["datetime"])
 		raw, exists := row[component]
-		if !exists && indicator["output"] != nil {
-			return nil, alerts.BacktestRequestError{Message: fmt.Sprintf("indicator.output %q is unavailable for %s", component, indicator.Name())}
+		foundOutput = foundOutput || exists
+		if explicit && !exists {
+			continue
 		}
 		if !exists && len(row) == 2 {
 			for key, candidate := range row {
@@ -328,6 +331,9 @@ func (r *REST) DailyIndicator(ctx context.Context, symbol string, indicator aler
 		if val := number(raw); date != "" && val.Valid {
 			out[date] = val
 		}
+	}
+	if explicit && len(rows) != 0 && !foundOutput {
+		return nil, alerts.BacktestRequestError{Message: fmt.Sprintf("indicator.output %q is unavailable for %s", component, indicator.Name())}
 	}
 	return out, nil
 }
