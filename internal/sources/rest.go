@@ -153,6 +153,9 @@ func (r *REST) fetch(ctx context.Context, endpoint string, params url.Values) ([
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", endpoint, err)
 		}
+		if status == http.StatusNotFound {
+			return nil, errNotAvailable
+		}
 		var envelope struct {
 			Code    int    `json:"code"`
 			Status  string `json:"status"`
@@ -168,7 +171,7 @@ func (r *REST) fetch(ctx context.Context, endpoint string, params url.Values) ([
 			r.mu.Unlock()
 			continue
 		}
-		if status == 404 || envelope.Code == 404 {
+		if envelope.Code == http.StatusNotFound {
 			return nil, errNotAvailable
 		}
 		if status/100 != 2 || envelope.Status == "error" {

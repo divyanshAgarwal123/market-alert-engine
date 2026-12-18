@@ -142,6 +142,25 @@ func TestHTML429BlocksAdditionalRequests(t *testing.T) {
 	}
 }
 
+func TestNonJSON404IsCachedAsUnavailableData(t *testing.T) {
+	var calls atomic.Uint32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+	rest := NewREST("fixture", server.URL)
+	for range 2 {
+		value, err := rest.Fundamental(t.Context(), "MISSING", "statistics.statistics.pe")
+		if err != nil || value.Valid {
+			t.Fatalf("expected unavailable data, got %+v, %v", value, err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("expected the unavailable result to be cached, got %d calls", got)
+	}
+}
+
 // Opt in for a wall-clock test across real UTC minute boundaries. The upstream
 // is local. This exercises the production limiter without spending event credits.
 func TestDailyInstrumentLoad(t *testing.T) {
