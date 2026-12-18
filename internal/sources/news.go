@@ -25,7 +25,7 @@ func (r *REST) news(ctx context.Context, symbol string) ([]alerts.NewsItem, erro
 	var feed struct {
 		Items []struct {
 			ID    json.RawMessage `json:"id"`
-			Date  time.Time       `json:"datetime"`
+			Date  json.RawMessage `json:"datetime"`
 			Title string          `json:"title"`
 		} `json:"press_releases"`
 	}
@@ -34,9 +34,13 @@ func (r *REST) news(ctx context.Context, symbol string) ([]alerts.NewsItem, erro
 	}
 	items := make([]alerts.NewsItem, 0, len(feed.Items))
 	for _, i := range feed.Items {
+		var date time.Time
+		if err := json.Unmarshal(i.Date, &date); err != nil || date.IsZero() {
+			continue
+		}
 		id := strings.Trim(string(i.ID), "\"")
-		if id != "" && id != "null" && !i.Date.IsZero() {
-			items = append(items, alerts.NewsItem{ID: id, Time: i.Date, Title: i.Title})
+		if id != "" && id != "null" {
+			items = append(items, alerts.NewsItem{ID: id, Time: date, Title: i.Title})
 		}
 	}
 	slices.SortFunc(items, func(a, b alerts.NewsItem) int { return a.Time.Compare(b.Time) })
