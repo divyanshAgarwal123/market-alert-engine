@@ -303,6 +303,11 @@ func detectedKey(t time.Time) []byte {
 
 func (e *Engine) Alerts(user string, since time.Time) ([]Alert, error) {
 	out := make([]Alert, 0)
+	// The on-disk index stores signed Unix nanoseconds. Bounds outside that
+	// range can match every row or no rows without converting them to keys.
+	if since.After(time.Unix(0, math.MaxInt64)) {
+		return out, nil
+	}
 	err := e.db.View(func(tx *bolt.Tx) error {
 		b := tx.Bucket(alertBucket).Bucket([]byte(user))
 		if b == nil {
@@ -310,7 +315,7 @@ func (e *Engine) Alerts(user string, since time.Time) ([]Alert, error) {
 		}
 		cursor := b.Cursor()
 		key, value := cursor.First()
-		if !since.IsZero() {
+		if !since.Before(time.Unix(0, math.MinInt64)) {
 			key, value = cursor.Seek(detectedKey(since))
 		}
 		for ; key != nil; key, value = cursor.Next() {

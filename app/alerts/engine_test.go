@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +21,39 @@ func fixtureRule(t *testing.T, raw string) Rule {
 		t.Fatal(err)
 	}
 	return rule
+}
+
+func TestAlertHistorySinceOutsideIndexRange(t *testing.T) {
+	engine, err := Open(filepath.Join(t.TempDir(), "alerts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	rule := fixtureRule(t, `{"name":"Releases","symbols":["AAPL"],"condition":{"news":{}}}`)
+	if _, err := engine.Create("reader", rule); err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.DeliverNews("AAPL", []NewsItem{{ID: "first", Time: time.Now(), Title: "Release"}}); err != nil {
+		t.Fatal(err)
+	}
+	routes := API{Engine: engine}.Routes()
+	for _, tc := range []struct {
+		since string
+		want  int
+	}{
+		{"1600-01-01T00:00:00Z", 1},
+		{"2500-01-01T00:00:00Z", 0},
+	} {
+		t.Run(tc.since, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/users/reader/alerts?since="+url.QueryEscape(tc.since), nil)
+			response := httptest.NewRecorder()
+			routes.ServeHTTP(response, req)
+			var body struct{ Alerts []Alert }
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK || body.Alerts == nil || len(body.Alerts) != tc.want {
+				t.Fatalf("status %d, body %s, want %d alerts", response.Code, response.Body.String(), tc.want)
+			}
+		})
+	}
 }
 
 func TestEvalIsAtomicAndDurable(t *testing.T) {

@@ -161,8 +161,8 @@ func (api API) history(w http.ResponseWriter, r *http.Request, user string) {
 	if value := r.URL.Query().Get("since"); value != "" {
 		var err error
 		since, err = time.Parse(time.RFC3339Nano, value)
-		if err != nil || (!since.IsZero() && (since.Year() < 1678 || since.Year() >= 2262)) {
-			apiError(w, 400, "since must be an RFC 3339 timestamp in the supported date range")
+		if err != nil {
+			apiError(w, 400, "since must be an RFC 3339 timestamp")
 			return
 		}
 	}
