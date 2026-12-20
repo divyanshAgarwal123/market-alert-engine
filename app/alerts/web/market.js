@@ -13,8 +13,8 @@ export function setupMarket() {
     for(const button of $("watchlist").children) button.setAttribute("aria-pressed",String(button.dataset.symbol===quote.symbol));
     $("market-price").textContent=quote.price===null ? "Awaiting a quote" : prices.format(quote.price);
     $("market-heading").textContent=quote.symbol;
-    const points=history.get(quote.symbol)||[];
-    const change=points.length>1 && points[0].price!==0 ? 100*(quote.price/points[0].price-1) : null;
+    const {firstPrice, points}=history.get(quote.symbol);
+    const change=quote.price!==null && points.length>1 && firstPrice!==0 ? 100*(quote.price/firstPrice-1) : null;
     $("market-change").textContent=change===null ? "" : (change>=0?"+":"")+change.toFixed(3)+"% this session";
     $("quote-time").textContent=quote.received_at ? "Received "+new Date(quote.received_at).toLocaleTimeString() : "Waiting for the first live update";
     const rect=canvas.getBoundingClientRect();
@@ -58,12 +58,14 @@ export function setupMarket() {
     if(wanted.has(selected)) select.value=selected;
     for(const button of Array.from($("watchlist").children)) if(!wanted.has(button.dataset.symbol)) button.remove();
     for(const q of quotes){
-      let points=history.get(q.symbol)||[];
+      const series=history.get(q.symbol)??{firstPrice:null,points:[]};
+      const points=series.points;
       if(q.price!==null && q.received_at && points.at(-1)?.time!==Date.parse(q.received_at)){
+        series.firstPrice??=q.price;
         points.push({time:Date.parse(q.received_at),price:q.price});
-        if(points.length>180) points=points.slice(-180);
+        if(points.length>180) points.shift();
       }
-      history.set(q.symbol,points);
+      history.set(q.symbol,series);
       let button=Array.from($("watchlist").children).find(b=>b.dataset.symbol===q.symbol);
       if(!button) {
       button=document.createElement("button");
