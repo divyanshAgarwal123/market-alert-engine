@@ -195,13 +195,16 @@ function ruleRow(rule) {
   return row;
 }
 
+let latestBacktest = 0;
 async function runBacktest(rule) {
+  const backtest = ++latestBacktest;
   $("backtest-title").textContent=rule.name;
   if (!$("replay-panel").open) $("replay-panel").showModal();
   const pane = $("backtest");
   message(pane,"Loading closed daily candles…");
   try {
     const {alerts} = await request(root + "/rules/" + rule.rule_id + "/backtest?days=30");
+    if (backtest !== latestBacktest) return;
     const counts = new Map(rule.symbols.map(symbol => [symbol, 0]));
     for (const alert of alerts) counts.set(alert.symbol, (counts.get(alert.symbol) ?? 0) + 1);
     const comparison = element("p",Array.from(counts, ([symbol, count]) => symbol + ": " + count).join(" · "),"detail");
@@ -212,7 +215,9 @@ async function runBacktest(rule) {
     pane.classList.remove("error");
     pane.replaceChildren(comparison,history);
     if (!alerts.length) pane.append(element("p","No matching transitions in the last 30 trading days.","empty"));
-  } catch (error) { message(pane,error.message,true); }
+  } catch (error) {
+    if (backtest === latestBacktest) message(pane,error.message,true);
+  }
 }
 
 const flow = $("flow");
