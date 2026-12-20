@@ -144,9 +144,11 @@ $("rule-form").addEventListener("submit", async event => {
 });
 
 let rulesById = new Map();
+let rulesLoaded = false;
 async function refreshRules() {
   const {rules} = await request(root + "/rules");
   rulesById = new Map(rules.map(rule => [rule.rule_id, rule]));
+  rulesLoaded = true;
   $("rule-count").textContent = number.format(rules.length);
   renderRules();
   renderInbox(true);
@@ -324,8 +326,16 @@ function openReceipt(alert) {
 }
 
 async function refresh() {
-  try { await refreshInbox(); }
-  catch { $("feed-status").textContent = "Connection interrupted"; $("feed-status").dataset.online="false"; }
+  const updates = [refreshInbox().catch(() => {
+    $("feed-status").textContent = "Connection interrupted";
+    $("feed-status").dataset.online = "false";
+  })];
+  if (!rulesLoaded) {
+    updates.push(refreshRules().catch(() => {
+      if (!rulesLoaded) $("rules").replaceChildren(emptyState("Couldn’t load rules", "Trying again automatically."));
+    }));
+  }
+  await Promise.all(updates);
   setTimeout(refresh, 2000);
 }
-refreshRules().catch(error => { message($("workspace-status"),error.message,true); $("rules").replaceChildren(emptyState("Couldn’t load rules","Reload the workspace to try again.")); }).finally(refresh);
+refresh();
