@@ -92,10 +92,12 @@ function drawChart(events,index,threshold) {
 export function setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule}) {
   const key="relay-inspect:"+root;
   let live=sessionStorage.getItem(key)==="live", data, selected=-1, requestID=0, timer, chosen, edit=null, editedSource="", displayed="", follow=true;
+  let displayedEdit = null;
   const endpoint=()=>live?root+"/inspection":"/demo/inspection";
   const status=(text)=>{$("inspect-status").textContent=text;};
   function clearComparison(){
     edit=null;
+    displayedEdit=null;
     $("inspect-comparison").replaceChildren();
     ++requestID;
     displayed="";
@@ -103,7 +105,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
   }
   function setSource(isLive){
     live=isLive;if(isLive)sessionStorage.setItem(key+":capture","1");sessionStorage.setItem(key,isLive?"live":"demo");
-    data=null;selected=-1;follow=true;edit=null;editedSource="";displayed="";
+    data=null;selected=-1;follow=true;edit=null;editedSource="";displayed="";displayedEdit=null;
     $("inspect-comparison").replaceChildren();status("");
   }
   function select(index){
@@ -184,7 +186,8 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       $("inspect-original").textContent=format(item.condition.right.value);
       editedSource=signature;
     }
-    if(edit){
+    if(edit && displayedEdit===edit){
+      const {path, threshold}=displayedEdit;
       const compared=events.map((e,i)=>({e,i})).filter(({e})=>e.alternative);
       const added=compared.filter(({e})=>e.alternative==="fired" && e.result!=="fired");
       const removed=compared.filter(({e})=>e.alternative!=="fired" && e.result==="fired");
@@ -197,8 +200,8 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       save.onclick=()=>{
         const condition=structuredClone(data.rule.condition);
         let leaf=condition;
-        for(const branch of edit.path.split(".").slice(1))leaf=(leaf.all??leaf.any)[Number(branch)-1];
-        leaf.right={value:Number(edit.threshold)};
+        for(const branch of path.split(".").slice(1))leaf=(leaf.all??leaf.any)[Number(branch)-1];
+        leaf.right={value:Number(threshold)};
         editRule({name:data.rule.name+" (revised)",symbols:live?data.rule.symbols:[],condition});
       };
       summary.append(save);
@@ -210,13 +213,14 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
   }
   async function load(){
     clearTimeout(timer);
-    const id=++requestID, query=edit?"?"+new URLSearchParams(edit):"";
+    const requestedEdit=edit;
+    const id=++requestID, query=requestedEdit?"?"+new URLSearchParams(requestedEdit):"";
     try{
       const next=await request(endpoint()+query);
       if(id!==requestID)return;
       const version=next.rule.rule_id+":"+next.expires+":"+next.events.length+":"+query;
-      if(displayed===version)return;
-      displayed=version;data=next;
+      if(displayed===version && displayedEdit===requestedEdit)return;
+      displayed=version;data=next;displayedEdit=requestedEdit;
       if(selected<0)selected=live?data.events.length-1:data.events.findIndex(e=>eventLabel(e)==="Crossing blocked");
       else if(live&&follow)selected=data.events.length-1;
       if(selected<0&&data.events.length)selected=0;
@@ -259,7 +263,12 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       $("inspect-value").value=c.condition.right.value;
     }
   };
-  $("inspect-compare").onsubmit=e=>{e.preventDefault();edit={path:$("inspect-clause").value,threshold:$("inspect-value").value};load();};
+  $("inspect-compare").onsubmit=e=>{
+    e.preventDefault();
+    edit={path:$("inspect-clause").value,threshold:$("inspect-value").value};
+    $("inspect-comparison").replaceChildren();
+    load();
+  };
   $("inspect-resume").onclick=()=>{setSource(true);load();};
   $("inspect-example").onclick=()=>{setSource(false);load();};
   $("inspect-stop").onclick=async()=>{try{await request(root+"/inspection",{method:"DELETE"});sessionStorage.removeItem(key+":capture");setSource(false);await load();status("Capture ended.");}catch(e){status(e.message);}};
