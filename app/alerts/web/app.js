@@ -166,6 +166,14 @@ function supportsDaily(condition) {
   return !condition.news && [condition.left,condition.right].every(op => !op?.indicator || op.indicator.interval === "1day");
 }
 
+function copyRuleName(name) {
+  const prefix = "Copy of ";
+  // The rules API limits UTF-8 bytes. encodeInto stops before splitting a character.
+  const remaining = new Uint8Array(240 - prefix.length);
+  const {read} = new TextEncoder().encodeInto(name, remaining);
+  return prefix + name.slice(0, read).trimEnd();
+}
+
 function ruleRow(rule) {
   const row = element("li", undefined, "list-item");
   const info = element("div");
@@ -191,7 +199,10 @@ function ruleRow(rule) {
   }
   const duplicate=element("button","Duplicate");
   duplicate.setAttribute("aria-label","Duplicate "+rule.name);
-  duplicate.addEventListener("click",()=>{builder.load({...rule,name:"Copy of "+rule.name},true);openEditor();});
+  duplicate.addEventListener("click", () => {
+    builder.load({...rule, name: copyRuleName(rule.name)}, true);
+    openEditor();
+  });
   actions.append(duplicate,remove);
   row.append(info,actions);
   return row;
