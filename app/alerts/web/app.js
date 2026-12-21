@@ -272,15 +272,24 @@ let lastSignature = null;
 let cachedAlerts=[];
 async function refreshInbox() {
   const recent = new Date(Date.now()-7*24*3600*1000).toISOString();
-  const [{alerts},status,{quotes}] = await Promise.all([request(root+"/alerts?since="+encodeURIComponent(recent)),request("/status"),request(root+"/quotes")]);
-  latestQuotes=quotes;updateMarket(quotes);
+  const {alerts} = await request(root + "/alerts?since=" + encodeURIComponent(recent));
+  $("alert-count").textContent = number.format(alerts.length);
+  cachedAlerts = alerts;
+  renderInbox();
+}
+
+async function refreshFeed() {
+  const status = await request("/status");
   $("feed-status").textContent = status.feed?.connected ? "Feed connected" : status.feed?.configured ? "Awaiting feed" : "Feed offline";
   $("feed-status").dataset.online=String(Boolean(status.feed?.connected));
   $("feed-count").textContent=number.format(status.ticks_processed);
   updateFlow(status);
-  $("alert-count").textContent=number.format(alerts.length);
-  cachedAlerts=alerts;
-  renderInbox();
+}
+
+async function refreshQuotes() {
+  const {quotes} = await request(root + "/quotes");
+  latestQuotes = quotes;
+  updateMarket(quotes);
 }
 function renderInbox(force=false) {
   const alerts=cachedAlerts.filter(alert=>matches([alert.symbol],alert.symbol+" "+(rulesById.get(alert.rule_id)?.name??"")+" "+(alert.news?.title??"")));
@@ -326,16 +335,17 @@ function openReceipt(alert) {
 }
 
 async function refresh() {
-  const updates = [refreshInbox().catch(() => {
+  const feedUpdate = refreshFeed().catch(() => {
     $("feed-status").textContent = "Connection interrupted";
     $("feed-status").dataset.online = "false";
-  })];
+  });
+  const updates = [refreshInbox(), refreshQuotes(), feedUpdate];
   if (!rulesLoaded) {
     updates.push(refreshRules().catch(() => {
       if (!rulesLoaded) $("rules").replaceChildren(emptyState("Couldn’t load rules", "Trying again automatically."));
     }));
   }
-  await Promise.all(updates);
+  await Promise.allSettled(updates);
   setTimeout(refresh, 2000);
 }
 refresh();
