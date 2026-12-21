@@ -93,8 +93,12 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
   const key="relay-inspect:"+root;
   let live=sessionStorage.getItem(key)==="live", data, selected=-1, requestID=0, timer, chosen, edit=null, editedSource="", displayed="", follow=true;
   let displayedEdit = null;
+  let showingLoadError = false;
   const endpoint=()=>live?root+"/inspection":"/demo/inspection";
-  const status=(text)=>{$("inspect-status").textContent=text;};
+  const status = text => {
+    showingLoadError = false;
+    $("inspect-status").textContent = text;
+  };
   function clearComparison(){
     edit=null;
     displayedEdit=null;
@@ -219,7 +223,10 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       const next=await request(endpoint()+query);
       if(id!==requestID)return;
       const version=next.rule.rule_id+":"+next.expires+":"+next.events.length+":"+query;
-      if(displayed===version && displayedEdit===requestedEdit)return;
+      if(displayed===version && displayedEdit===requestedEdit){
+        if (showingLoadError) status("");
+        return;
+      }
       displayed=version;data=next;displayedEdit=requestedEdit;
       if(selected<0)selected=live?data.events.length-1:data.events.findIndex(e=>eventLabel(e)==="Crossing blocked");
       else if(live&&follow)selected=data.events.length-1;
@@ -229,6 +236,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       if(id!==requestID)return;
       if(live && e.message.includes("no active inspection")){sessionStorage.removeItem(key+":capture");setSource(false);await load();status("Capture ended. Showing the practice replay.");return;}
       status(e.message);
+      showingLoadError = true;
     }finally{
       if(id===requestID && live && !$("inspect").hidden && (!data||data.events.length<data.limit))timer=setTimeout(load,2200);
     }
