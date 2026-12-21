@@ -98,7 +98,9 @@ $("cancel-rule").addEventListener("click",()=>editor.close());
 $("close-history").addEventListener("click",()=>$("replay-panel").close());
 
 async function createRule(rule) {
-  return await request(root+"/rules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rule)});
+  const created = await request(root+"/rules",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(rule)});
+  rulesRevision += 1;
+  return created;
 }
 
 async function runPractice(sample) {
@@ -137,21 +139,34 @@ $("rule-form").addEventListener("submit", async event => {
     message($("workspace-status"), "Activated "+$("name").value+".");
     $("name").value = "";
     editor.close();
-    await refreshRules();
+    await refreshRuleList();
   } catch (error) {
     message(editor.open ? status : $("workspace-status"), error.message, true);
   } finally { submit.disabled=false; }
 });
 
 let rulesById = new Map();
-let rulesLoaded = false;
+let rulesRevision = 0;
+let visibleRuleRevision = -1;
 async function refreshRules() {
+  const revision = rulesRevision;
   const {rules} = await request(root + "/rules");
+  if (revision !== rulesRevision) return;
   rulesById = new Map(rules.map(rule => [rule.rule_id, rule]));
-  rulesLoaded = true;
+  visibleRuleRevision = revision;
   $("rule-count").textContent = number.format(rules.length);
   renderRules();
   renderInbox(true);
+}
+
+async function refreshRuleList() {
+  try {
+    await refreshRules();
+  } catch {
+    if (visibleRuleRevision < 0) {
+      $("rules").replaceChildren(emptyState("Couldn’t load rules", "Trying again automatically."));
+    }
+  }
 }
 function renderRules() {
   const all=Array.from(rulesById.values());
@@ -184,8 +199,15 @@ function ruleRow(rule) {
   const remove = element("button","Delete");
   remove.setAttribute("aria-label","Delete " + rule.name);
   remove.addEventListener("click", async () => {
-    try { await request(root + "/rules/" + rule.rule_id, {method:"DELETE"}); await refreshRules(); }
-    catch (error) { message($("workspace-status"),error.message,true); }
+    remove.disabled = true;
+    try {
+      await request(root + "/rules/" + rule.rule_id, {method:"DELETE"});
+      rulesRevision += 1;
+      await refreshRuleList();
+    } catch (error) {
+      remove.disabled = false;
+      message($("workspace-status"), error.message, true);
+    }
   });
   if (supportsDaily(rule.condition) && rule.symbols.every(symbol => !symbol.startsWith("EVAL:"))) actions.append(backtest);
   const streamable = condition => {
@@ -351,11 +373,7 @@ async function refresh() {
     $("feed-status").dataset.online = "false";
   });
   const updates = [refreshInbox(), refreshQuotes(), feedUpdate];
-  if (!rulesLoaded) {
-    updates.push(refreshRules().catch(() => {
-      if (!rulesLoaded) $("rules").replaceChildren(emptyState("Couldn’t load rules", "Trying again automatically."));
-    }));
-  }
+  if (visibleRuleRevision !== rulesRevision) updates.push(refreshRuleList());
   await Promise.allSettled(updates);
   setTimeout(refresh, 2000);
 }
