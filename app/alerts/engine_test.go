@@ -331,6 +331,50 @@ func TestLiveArrivalTimeAndClosedCandleCorrection(t *testing.T) {
 	}
 }
 
+func TestWarmupDeduplicatesEquivalentTimesAndPrefersLiveClose(t *testing.T) {
+	engine, err := Open(filepath.Join(t.TempDir(), "warmup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+	rule := fixtureRule(t, `{"name":"SMA","symbols":["BTC/USD"],"condition":{"left":{"indicator":{"name":"sma","interval":"1min","time_period":2}},"op":"gt","right":{"value":105}}}`)
+	if _, err := engine.Create("live", rule); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	first, second := 100.0, 110.0
+	ticks := []Tick{
+		{Symbol: "BTC/USD", Price: &first, Timestamp: at},
+		{Symbol: "BTC/USD", Price: &second, Timestamp: at.Add(time.Minute)},
+	}
+	if _, err := engine.Apply(t.Context(), ticks, false); err != nil {
+		t.Fatal(err)
+	}
+	offset := time.FixedZone("UTC+0530", 5*3600+30*60)
+	history := []Candle{{Time: at.Add(-time.Minute), Close: 90}, {Time: at.In(offset), Close: 95}}
+	if err := engine.Warmup("BTC/USD", "1min", history); err != nil {
+		t.Fatal(err)
+	}
+	closed := engine.states["BTC/USD"].Frames["1min"].Closed
+	if len(closed) != 2 || !closed[1].Time.Equal(at) || closed[1].Close != first {
+		t.Fatalf("expected one close per instant and the live close at %s, got %+v", at, closed)
+	}
+}
+
+func TestClosedCandleReplayDoesNotRepeatACorrection(t *testing.T) {
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	frame := &Frame{Closed: []Candle{{Time: at, LastTick: at, Close: 100}}}
+	state := State{Frames: map[string]*Frame{"1min": frame}}
+	price := 99.0
+	tick := Tick{SourceTime: at, Price: &price}
+	if edits := state.correctCandle(tick); len(edits) != 1 || frame.Closed[0].Close != price {
+		t.Fatalf("first correction did not update the close: %+v", edits)
+	}
+	if edits := state.correctCandle(tick); len(edits) != 0 {
+		t.Fatalf("identical replay produced another correction: %+v", edits)
+	}
+}
+
 func TestIndicatorCrossingLastsOnlyOnClosingTick(t *testing.T) {
 	engine, err := Open(filepath.Join(t.TempDir(), "cross.db"))
 	if err != nil {

@@ -242,11 +242,11 @@ func (e *Engine) Warmup(symbol, interval string, candles []Candle) error {
 	byTime := make(map[time.Time]Candle)
 	for _, candle := range candles {
 		if frame.Open.Time.IsZero() || candle.Time.Before(frame.Open.Time) {
-			byTime[candle.Time] = candle
+			byTime[candle.Time.UTC()] = candle
 		}
 	}
 	for _, candle := range frame.Closed {
-		byTime[candle.Time] = candle
+		byTime[candle.Time.UTC()] = candle
 	}
 	frame.Closed = slices.Collect(maps.Values(byTime))
 	slices.SortFunc(frame.Closed, func(a, b Candle) int { return a.Time.Compare(b.Time) })
@@ -279,6 +279,9 @@ func (s *State) correctCandle(tick Tick) []candleEdit {
 				last = candle.Time.Add(duration - time.Minute)
 			}
 			if candle.Time.Equal(bucket) && last.Truncate(time.Minute).Equal(tick.SourceTime.Truncate(time.Minute)) {
+				if candle.Close == *tick.Price {
+					break
+				}
 				edits = append(edits, candleEdit{interval, bucket, candle.Close, *tick.Price})
 				candle.Close = *tick.Price
 				changed = true
