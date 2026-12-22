@@ -206,7 +206,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
         let leaf=condition;
         for(const branch of path.split(".").slice(1))leaf=(leaf.all??leaf.any)[Number(branch)-1];
         leaf.right={value:Number(threshold)};
-        editRule({name:data.rule.name+" (revised)",symbols:live?data.rule.symbols:[],condition});
+        editRule({name:data.rule.name,symbols:live?data.rule.symbols:[],condition});
       };
       summary.append(save);
       summary.append(el("small","Preview only · same starting alert state and observed inputs."));

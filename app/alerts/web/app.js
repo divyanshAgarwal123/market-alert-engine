@@ -73,7 +73,10 @@ function showView(next) {
 
   if(view==="inspect") inspector.open();
 }
-const inspector=setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule(rule){builder.load(rule,true);openEditor();}});
+const inspector=setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule(rule){
+  builder.load({...rule, name: derivedRuleName(rule.name, "", " (revised)")}, true);
+  openEditor();
+}});
 for(const name of ["inspect","market","replay"]) $("show-"+name).addEventListener("click",()=>showView(name));
 showView(location.hash==="#market" ? "market" : "inspect");
 function loadTemplate(kind) {
@@ -181,12 +184,11 @@ function supportsDaily(condition) {
   return !condition.news && [condition.left,condition.right].every(op => !op?.indicator || op.indicator.interval === "1day");
 }
 
-function copyRuleName(name) {
-  const prefix = "Copy of ";
+function derivedRuleName(name, prefix, suffix = "") {
   // The rules API limits UTF-8 bytes. encodeInto stops before splitting a character.
-  const remaining = new Uint8Array(240 - prefix.length);
+  const remaining = new Uint8Array(240 - prefix.length - suffix.length);
   const {read} = new TextEncoder().encodeInto(name, remaining);
-  return prefix + name.slice(0, read).trimEnd();
+  return prefix + name.slice(0, read).trimEnd() + suffix;
 }
 
 function ruleRow(rule) {
@@ -222,7 +224,7 @@ function ruleRow(rule) {
   const duplicate=element("button","Duplicate");
   duplicate.setAttribute("aria-label","Duplicate "+rule.name);
   duplicate.addEventListener("click", () => {
-    builder.load({...rule, name: copyRuleName(rule.name)}, true);
+    builder.load({...rule, name: derivedRuleName(rule.name, "Copy of ")}, true);
     openEditor();
   });
   actions.append(duplicate,remove);
