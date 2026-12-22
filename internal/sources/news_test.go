@@ -31,3 +31,22 @@ func TestNewsKeepsValidItemsWhenAnotherTimestampIsMalformed(t *testing.T) {
 		t.Fatalf("expected the two dated items in chronological order, got %v, %v", items, err)
 	}
 }
+
+func TestNewsSkipsInvalidRowsWithoutDiscardingValidReleases(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"press_releases":[
+			false,
+			{"id":1,"datetime":"2026-12-18T09:00:00Z","title":17},
+			{"id":2,"datetime":"2026-12-18T10:00:00Z","title":"Quarterly results"}
+		]}`)
+	}))
+	defer server.Close()
+	client := NewREST("fixture", server.URL)
+	items, err := client.news(t.Context(), "TEST")
+	want := []alerts.NewsItem{
+		{ID: "2", Time: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC), Title: "Quarterly results"},
+	}
+	if err != nil || !slices.Equal(items, want) {
+		t.Fatalf("expected the valid release from the mixed feed, got %v, %v", items, err)
+	}
+}

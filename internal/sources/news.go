@@ -23,24 +23,24 @@ func (r *REST) news(ctx context.Context, symbol string) ([]alerts.NewsItem, erro
 		return nil, err
 	}
 	var feed struct {
-		Items []struct {
-			ID    json.RawMessage `json:"id"`
-			Date  json.RawMessage `json:"datetime"`
-			Title string          `json:"title"`
-		} `json:"press_releases"`
+		Items []json.RawMessage `json:"press_releases"`
 	}
 	if err := json.Unmarshal(data, &feed); err != nil {
 		return nil, fmt.Errorf("parse press releases: %w", err)
 	}
 	items := make([]alerts.NewsItem, 0, len(feed.Items))
-	for _, i := range feed.Items {
-		var date time.Time
-		if err := json.Unmarshal(i.Date, &date); err != nil || date.IsZero() {
+	for _, row := range feed.Items {
+		var i struct {
+			ID    json.RawMessage `json:"id"`
+			Date  time.Time       `json:"datetime"`
+			Title string          `json:"title"`
+		}
+		if err := json.Unmarshal(row, &i); err != nil || i.Date.IsZero() {
 			continue
 		}
 		id := strings.Trim(string(i.ID), "\"")
 		if id != "" && id != "null" {
-			items = append(items, alerts.NewsItem{ID: id, Time: date, Title: i.Title})
+			items = append(items, alerts.NewsItem{ID: id, Time: i.Date, Title: i.Title})
 		}
 	}
 	slices.SortFunc(items, func(a, b alerts.NewsItem) int { return a.Time.Compare(b.Time) })
