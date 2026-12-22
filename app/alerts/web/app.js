@@ -151,9 +151,9 @@ $("rule-form").addEventListener("submit", async event => {
 let rulesById = new Map();
 let rulesRevision = 0;
 let visibleRuleRevision = -1;
-async function refreshRules() {
+async function refreshRules(options) {
   const revision = rulesRevision;
-  const {rules} = await request(root + "/rules");
+  const {rules} = await request(root + "/rules", options);
   if (revision !== rulesRevision) return;
   rulesById = new Map(rules.map(rule => [rule.rule_id, rule]));
   visibleRuleRevision = revision;
@@ -162,9 +162,9 @@ async function refreshRules() {
   renderInbox(true);
 }
 
-async function refreshRuleList() {
+async function refreshRuleList(options) {
   try {
-    await refreshRules();
+    await refreshRules(options);
   } catch {
     if (visibleRuleRevision < 0) {
       $("rules").replaceChildren(emptyState("Couldn’t load rules", "Trying again automatically."));
@@ -305,24 +305,24 @@ function updateFlow(status) {
 new ResizeObserver(drawFlow).observe(flow);
 let lastSignature = null;
 let cachedAlerts=[];
-async function refreshInbox() {
+async function refreshInbox(options) {
   const recent = new Date(Date.now()-7*24*3600*1000).toISOString();
-  const {alerts} = await request(root + "/alerts?since=" + encodeURIComponent(recent));
+  const {alerts} = await request(root + "/alerts?since=" + encodeURIComponent(recent), options);
   $("alert-count").textContent = number.format(alerts.length);
   cachedAlerts = alerts;
   renderInbox();
 }
 
-async function refreshFeed() {
-  const status = await request("/status");
+async function refreshFeed(options) {
+  const status = await request("/status", options);
   $("feed-status").textContent = status.feed?.connected ? "Feed connected" : status.feed?.configured ? "Awaiting feed" : "Feed offline";
   $("feed-status").dataset.online=String(Boolean(status.feed?.connected));
   $("feed-count").textContent=number.format(status.ticks_processed);
   updateFlow(status);
 }
 
-async function refreshQuotes() {
-  const {quotes} = await request(root + "/quotes");
+async function refreshQuotes(options) {
+  const {quotes} = await request(root + "/quotes", options);
   latestQuotes = quotes;
   updateMarket(quotes);
 }
@@ -370,13 +370,17 @@ function openReceipt(alert) {
 }
 
 async function refresh() {
-  const feedUpdate = refreshFeed().catch(() => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  const options = {signal: controller.signal};
+  const feedUpdate = refreshFeed(options).catch(() => {
     $("feed-status").textContent = "Connection interrupted";
     $("feed-status").dataset.online = "false";
   });
-  const updates = [refreshInbox(), refreshQuotes(), feedUpdate];
-  if (visibleRuleRevision !== rulesRevision) updates.push(refreshRuleList());
+  const updates = [refreshInbox(options), refreshQuotes(options), feedUpdate];
+  if (visibleRuleRevision !== rulesRevision) updates.push(refreshRuleList(options));
   await Promise.allSettled(updates);
+  clearTimeout(timeout);
   setTimeout(refresh, 2000);
 }
 refresh();
