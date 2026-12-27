@@ -232,16 +232,23 @@ function ruleRow(rule) {
   return row;
 }
 
-let latestBacktest = 0;
+let activeBacktest;
+const backtestPanel = $("replay-panel");
+backtestPanel.addEventListener("close", () => {
+  if (!backtestPanel.open) activeBacktest?.abort();
+});
+
 async function runBacktest(rule) {
-  const backtest = ++latestBacktest;
+  activeBacktest?.abort();
+  const controller = new AbortController();
+  activeBacktest = controller;
   $("backtest-title").textContent=rule.name;
-  if (!$("replay-panel").open) $("replay-panel").showModal();
+  if (!backtestPanel.open) backtestPanel.showModal();
   const pane = $("backtest");
   message(pane,"Loading closed daily candles…");
   try {
-    const {alerts} = await request(root + "/rules/" + rule.rule_id + "/backtest?days=30");
-    if (backtest !== latestBacktest) return;
+    const {alerts} = await request(root + "/rules/" + rule.rule_id + "/backtest?days=30", {signal: controller.signal});
+    if (controller.signal.aborted || activeBacktest !== controller) return;
     const counts = new Map(rule.symbols.map(symbol => [symbol, 0]));
     for (const alert of alerts) counts.set(alert.symbol, (counts.get(alert.symbol) ?? 0) + 1);
     const comparison = element("p",Array.from(counts, ([symbol, count]) => symbol + ": " + count).join(" · "),"detail");
@@ -253,7 +260,9 @@ async function runBacktest(rule) {
     pane.replaceChildren(comparison,history);
     if (!alerts.length) pane.append(element("p","No matching transitions in the last 30 trading days.","empty"));
   } catch (error) {
-    if (backtest === latestBacktest) message(pane,error.message,true);
+    if (!controller.signal.aborted && activeBacktest === controller) message(pane,error.message,true);
+  } finally {
+    if (activeBacktest === controller) activeBacktest = undefined;
   }
 }
 
