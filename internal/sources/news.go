@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/divyanshAgarwal123/market-alert-engine/app/alerts"
@@ -60,22 +61,40 @@ func (r *REST) WatchNews(ctx context.Context, e *alerts.Engine) {
 	timer := time.NewTicker(time.Minute)
 	defer timer.Stop()
 	for {
-		for _, symbol := range e.NewsSymbols() {
-			if ctx.Err() != nil {
-				return
-			}
-			items, err := r.news(ctx, symbol)
-			if err == nil {
-				err = e.DeliverNews(symbol, items)
-			}
-			if err != nil && ctx.Err() == nil {
-				slog.Warn("news poll failed", "symbol", symbol, "error", err)
-			}
-		}
+		r.pollNews(ctx, e)
 		select {
 		case <-ctx.Done():
 			return
 		case <-timer.C:
 		}
 	}
+}
+
+func (r *REST) pollNews(ctx context.Context, e *alerts.Engine) {
+	symbols := e.NewsSymbols()
+	jobs := make(chan string, len(symbols))
+	for _, symbol := range symbols {
+		jobs <- symbol
+	}
+	close(jobs)
+
+	// Leave room in the shared REST pool for backtests and indicator warmup.
+	var workers sync.WaitGroup
+	for range min(4, len(symbols)) {
+		workers.Go(func() {
+			for symbol := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
+				items, err := r.news(ctx, symbol)
+				if err == nil {
+					err = e.DeliverNews(symbol, items)
+				}
+				if err != nil && ctx.Err() == nil {
+					slog.Warn("news poll failed", "symbol", symbol, "error", err)
+				}
+			}
+		})
+	}
+	workers.Wait()
 }

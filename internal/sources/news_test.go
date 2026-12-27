@@ -1,9 +1,11 @@
 package sources
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -68,5 +70,56 @@ func TestNewsDecodesPublicationIDsWithoutLosingPrecision(t *testing.T) {
 	}
 	if len(items) != 2 || items[0].ID != "release-1" || items[1].ID != "9007199254740993" {
 		t.Fatalf("expected decoded string and exact numeric IDs, got %+v", items)
+	}
+}
+
+func TestWatchNewsPollsOtherSymbolsWhileARequestIsStalled(t *testing.T) {
+	firstStarted := make(chan struct{}, 1)
+	secondStarted := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("symbol") {
+		case "AAA":
+			firstStarted <- struct{}{}
+			<-r.Context().Done()
+		case "BBB":
+			secondStarted <- struct{}{}
+			_, _ = fmt.Fprint(w, `{"press_releases":[]}`)
+		}
+	}))
+	defer server.Close()
+	engine, err := alerts.Open(filepath.Join(t.TempDir(), "news.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+	if _, err := engine.Create("trader", alerts.Rule{
+		Name:      "Press releases",
+		Symbols:   []string{"AAA", "BBB"},
+		Condition: alerts.Condition{News: &struct{}{}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	client := NewREST("fixture", server.URL)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		client.WatchNews(ctx, engine)
+		close(done)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	select {
+	case <-firstStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first symbol was never polled")
+	}
+	select {
+	case <-secondStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stalled request prevented polling the second symbol")
 	}
 }
