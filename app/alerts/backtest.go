@@ -101,6 +101,9 @@ func runHistory(ctx context.Context, source DailySource, condition Condition, sy
 	if err != nil {
 		return nil, err
 	}
+	if len(candles) == 0 {
+		return nil, nil
+	}
 	daily := make(map[string]map[string]Number, len(indicators))
 	for key, indicator := range indicators {
 		values, err := source.DailyIndicator(ctx, symbol, indicator)
