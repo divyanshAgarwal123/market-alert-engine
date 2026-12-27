@@ -50,3 +50,23 @@ func TestNewsSkipsInvalidRowsWithoutDiscardingValidReleases(t *testing.T) {
 		t.Fatalf("expected the valid release from the mixed feed, got %v, %v", items, err)
 	}
 }
+
+func TestNewsDecodesPublicationIDsWithoutLosingPrecision(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"press_releases":[
+			{"id":"release\u002d1","datetime":"2026-12-18T09:00:00Z","title":"Escaped ID"},
+			{"id":9007199254740993,"datetime":"2026-12-18T10:00:00Z","title":"Large numeric ID"},
+			{"id":false,"datetime":"2026-12-18T11:00:00Z","title":"Invalid ID"},
+			{"id":null,"datetime":"2026-12-18T12:00:00Z","title":"Missing ID"}
+		]}`)
+	}))
+	defer server.Close()
+	client := NewREST("fixture", server.URL)
+	items, err := client.news(t.Context(), "TEST")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].ID != "release-1" || items[1].ID != "9007199254740993" {
+		t.Fatalf("expected decoded string and exact numeric IDs, got %+v", items)
+	}
+}

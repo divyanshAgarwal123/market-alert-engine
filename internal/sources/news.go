@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/divyanshAgarwal123/market-alert-engine/app/alerts"
@@ -38,7 +37,14 @@ func (r *REST) news(ctx context.Context, symbol string) ([]alerts.NewsItem, erro
 		if err := json.Unmarshal(row, &i); err != nil || i.Date.IsZero() {
 			continue
 		}
-		id := strings.Trim(string(i.ID), "\"")
+		var id string
+		if err := json.Unmarshal(i.ID, &id); err != nil {
+			var numericID json.Number
+			if err := json.Unmarshal(i.ID, &numericID); err != nil {
+				continue
+			}
+			id = numericID.String()
+		}
 		if id != "" && id != "null" {
 			items = append(items, alerts.NewsItem{ID: id, Time: i.Date, Title: i.Title})
 		}
