@@ -361,6 +361,47 @@ func TestWarmupDeduplicatesEquivalentTimesAndPrefersLiveClose(t *testing.T) {
 	}
 }
 
+func TestWarmupCanRetryWithoutClosedHistoricalBars(t *testing.T) {
+	engine, err := Open(filepath.Join(t.TempDir(), "warmup.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = engine.Close() })
+
+	const symbol, interval = "BTC/USD", "1min"
+	rule := fixtureRule(t, `{"name":"SMA","symbols":["BTC/USD"],"condition":{"left":{"indicator":{"name":"sma","interval":"1min","time_period":2}},"op":"gt","right":{"value":105}}}`)
+	if _, err := engine.Create("live", rule); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	price := 100.0
+	ticks := []Tick{
+		{Symbol: symbol, Price: &price, Timestamp: at.Add(-time.Minute)},
+		{Symbol: symbol, Price: &price, Timestamp: at},
+	}
+	if _, err := engine.Apply(t.Context(), ticks, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, history := range [][]Candle{nil, {{Time: at, Close: 95}}} {
+		if err := engine.Warmup(symbol, interval, history); err != nil {
+			t.Fatal(err)
+		}
+		if engine.Warmed(symbol, interval) {
+			t.Fatalf("warmup finished without closed historical bars: %+v", history)
+		}
+	}
+
+	history := Candle{Time: at.Add(-2 * time.Minute), Close: 90}
+	if err := engine.Warmup(symbol, interval, []Candle{history}); err != nil {
+		t.Fatal(err)
+	}
+	frame := engine.states[symbol].Frames[interval]
+	if !frame.Warmed || len(frame.Closed) != 2 || frame.Closed[0] != history ||
+		frame.Closed[1].Close != price || !frame.Open.Time.Equal(at) {
+		t.Fatalf("expected historical and live closes and an unchanged open candle, got %+v", frame)
+	}
+}
+
 func TestClosedCandleReplayDoesNotRepeatACorrection(t *testing.T) {
 	at := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	frame := &Frame{Closed: []Candle{{Time: at, LastTick: at, Close: 100}}}

@@ -219,7 +219,8 @@ func (e *Engine) Warmed(symbol, interval string) bool {
 	return frame != nil && frame.Warmed
 }
 
-// Warmup merges closed historical bars with any bars already built from the live stream.
+// Warmup merges closed historical bars with bars already built from the live stream.
+// A response without closed historical bars leaves the frame eligible for retry.
 func (e *Engine) Warmup(symbol, interval string, candles []Candle) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -244,6 +245,9 @@ func (e *Engine) Warmup(symbol, interval string, candles []Candle) error {
 		if frame.Open.Time.IsZero() || candle.Time.Before(frame.Open.Time) {
 			byTime[candle.Time.UTC()] = candle
 		}
+	}
+	if len(byTime) == 0 {
+		return nil
 	}
 	for _, candle := range frame.Closed {
 		byTime[candle.Time.UTC()] = candle
