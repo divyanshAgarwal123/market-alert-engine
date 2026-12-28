@@ -72,6 +72,7 @@ function showView(next) {
   document.querySelector(".starters").hidden=view==="replay";
 
   if(view==="inspect") inspector.open();
+  else inspector.close();
 }
 const inspector=setupInspector({root,request,describeRule,operandText,showView,createRule,refreshRules,refreshInbox,editRule(rule){
   builder.load({...rule, name: derivedRuleName(rule.name, "", " (revised)")}, true);

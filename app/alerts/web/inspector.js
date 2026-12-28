@@ -94,6 +94,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
   let live=sessionStorage.getItem(key)==="live", data, selected=-1, requestID=0, timer, chosen, edit=null, editedSource="", displayed="", follow=true;
   let displayedEdit = null;
   let showingLoadError = false;
+  let pendingLoad;
   const endpoint=()=>live?root+"/inspection":"/demo/inspection";
   const status = text => {
     showingLoadError = false;
@@ -215,12 +216,19 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
     $("inspect-example").hidden=!live;$("inspect-stop").hidden=!live;$("inspect-practice").hidden=live;
     $("inspect-footnote").textContent=live?(events.length>=data.limit?"Capture complete · 64 events":"Capture open until "+new Date(data.expires).toLocaleTimeString()+" · up to 64 events"):"Seven simulated ticks and one late candle correction.";
   }
-  async function load(){
+  function cancelLoad(){
     clearTimeout(timer);
+    pendingLoad?.abort();
+  }
+  async function load(){
+    cancelLoad();
+    const controller=new AbortController();
+    pendingLoad=controller;
+    const deadline=setTimeout(()=>controller.abort(),8000);
     const requestedEdit=edit;
     const id=++requestID, query=requestedEdit?"?"+new URLSearchParams(requestedEdit):"";
     try{
-      const next=await request(endpoint()+query);
+      const next=await request(endpoint()+query,{signal:controller.signal});
       if(id!==requestID)return;
       const version=next.rule.rule_id+":"+next.expires+":"+next.events.length+":"+query;
       if(displayed===version && displayedEdit===requestedEdit){
@@ -235,9 +243,11 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
     }catch(e){
       if(id!==requestID)return;
       if(live && e.message.includes("no active inspection")){sessionStorage.removeItem(key+":capture");setSource(false);await load();status("Capture ended. Showing the practice replay.");return;}
-      status(e.message);
+      status(controller.signal.aborted?"Inspection request timed out.":e.message);
       showingLoadError = true;
     }finally{
+      clearTimeout(deadline);
+      if(pendingLoad===controller)pendingLoad=undefined;
       if(id===requestID && live && !$("inspect").hidden && (!data||data.events.length<data.limit))timer=setTimeout(load,2200);
     }
   }
@@ -298,7 +308,7 @@ export function setupInspector({root,request,describeRule,operandText,showView,c
       setSource(true);await Promise.all([refreshRules(),refreshInbox(),load()]);status("Practice run complete. The fired event has an inbox receipt.");
     }catch(err){status(err.message+" Check active rules before retrying.");}finally{btn.disabled=false;}
   };
-  return {open:load,choose(rule){
+  return {open:load,close(){++requestID;cancelLoad();},choose(rule){
     chosen=rule;
     $("inspect-choose-symbol").replaceChildren(...rule.symbols.map(s=>new Option(s,s)));
     $("inspect-choose").showModal();
